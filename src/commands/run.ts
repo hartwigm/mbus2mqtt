@@ -34,8 +34,13 @@ export async function cmdRun(config: Config): Promise<void> {
   process.on('SIGINT', shutdown);
 
   try {
-    await portManager.connectAll();
+    // Connect MQTT first so the "online <ip>" status beacon is published before
+    // we touch the serial ports. Opening a missing/broken adapter can block on
+    // slow timeouts (or the box may have no working adapter at all) — we still
+    // want the gateway locatable by IP via MQTT and reachable on the web UI.
+    // Port connect failures are non-fatal (PortManager.connectAll catches them).
     await mqttClient.connect();
+    await portManager.connectAll();
     await scheduler.publishDiscovery();
     scheduler.start();
 

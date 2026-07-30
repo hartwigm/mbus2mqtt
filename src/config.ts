@@ -25,10 +25,15 @@ export function loadConfig(configPath?: string): Config {
 function validate(cfg: Partial<Config>, filePath: string): Config {
   if (!cfg.property) throw new Error(`config: 'property' is required`);
   if (!cfg.mqtt?.broker) throw new Error(`config: 'mqtt.broker' is required`);
-  if (!cfg.ports?.length) throw new Error(`config: at least one port is required`);
+  // No ports is allowed: the daemon still comes up on MQTT (publishing its IP via
+  // the status beacon) and serves the web UI, so a box can be located and set up
+  // remotely before an M-Bus adapter is attached. It just performs no reads.
+  if (!cfg.ports?.length) {
+    console.warn(`config: no ports configured — starting without M-Bus reads (MQTT/IP beacon + web UI only)`);
+  }
 
   for (const dev of cfg.devices || []) {
-    const port = cfg.ports!.find(p => p.alias === dev.port);
+    const port = (cfg.ports || []).find(p => p.alias === dev.port);
     if (!port) {
       throw new Error(`config: device ${dev.secondary_address} references unknown port '${dev.port}'`);
     }
@@ -44,7 +49,7 @@ function validate(cfg: Partial<Config>, filePath: string): Config {
       password: cfg.mqtt!.password != null ? String(cfg.mqtt!.password) : '',
       client_id: cfg.mqtt!.client_id ? String(cfg.mqtt!.client_id) : `mbus2mqtt-${cfg.property}`,
     },
-    ports: cfg.ports!,
+    ports: cfg.ports ?? [],
     devices: cfg.devices || [],
     read_interval_minutes: cfg.read_interval_minutes || 15,
     logging: {
