@@ -92,16 +92,24 @@ if ! command -v make >/dev/null 2>&1; then
   BUILD_DEPS_INSTALLED=true
 fi
 
-# PIDs of the running daemon (the `node .../dist/index.js` process).
+# PIDs of the running daemon (the `node .../dist/index.js run` process).
+# Scope to the `run` subcommand on purpose: `m2q update` is itself a
+# `node .../dist/index.js ... update` process and is the PARENT of this script.
+# A bare `dist/index.js` match would flag that parent as a "wedged survivor"
+# and force-kill it below — killing this very update mid-flight (seen on wls7:
+# "Daemon ignored stop — force-killing" immediately followed by "Terminated",
+# so the rebuild never ran and the build stayed weeks old). The daemon is always
+# launched as `dist/index.js run ...` (systemd ExecStart / OpenRC command_args),
+# so this pattern hits only it and never the update CLI or web-UI trigger.
 # MUST always exit 0: pgrep returns 1 when there is no match, and with `set -e`
 # active a bare `SURVIVORS=$(mbus_pids)` would then abort the whole script right
 # after a *clean* stop (no survivor) — silently killing the update before the
 # rebuild. That is the exact failure that left the service stopped and un-updated.
 mbus_pids() {
   if command -v pgrep >/dev/null 2>&1; then
-    pgrep -f "$INSTALL_DIR/dist/index.js" 2>/dev/null || true
+    pgrep -f "$INSTALL_DIR/dist/index.js run" 2>/dev/null || true
   else
-    ps -o pid= -o args= 2>/dev/null | grep "$INSTALL_DIR/dist/index.js" | grep -v grep | awk '{print $1}' || true
+    ps -o pid= -o args= 2>/dev/null | grep "$INSTALL_DIR/dist/index.js run" | grep -v grep | awk '{print $1}' || true
   fi
 }
 
