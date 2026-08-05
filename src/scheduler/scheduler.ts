@@ -91,6 +91,7 @@ export class Scheduler {
       for (const reading of readings) {
         const state = this.store.get(reading.device_id);
         const valueChanged = this.store.hasValueChanged(reading.device_id, reading.value);
+        const tempsChanged = this.store.haveTempsChanged(reading.device_id, reading.attributes);
 
         this.store.update(reading.device_id, {
           last_value: reading.value,
@@ -110,10 +111,14 @@ export class Scheduler {
           attributes: reading.attributes || {},
         };
 
-        if (shouldPublishHA(state, valueChanged)) {
+        if (shouldPublishHA(state, valueChanged, tempsChanged)) {
           const topic = haStateTopic(this.config.property, reading.device_id);
           await this.mqttClient.publish(topic, payload, true);
-          this.store.update(reading.device_id, { last_ha_publish: now });
+          this.store.update(reading.device_id, {
+            last_ha_publish: now,
+            last_flow_temp_c: reading.attributes?.flow_temp_c ?? state.last_flow_temp_c ?? null,
+            last_return_temp_c: reading.attributes?.return_temp_c ?? state.last_return_temp_c ?? null,
+          });
           log.debug(`HA: ${reading.name} = ${ha.value} ${ha.unit}`);
         }
 
@@ -214,7 +219,11 @@ export class Scheduler {
           },
           true,
         );
-        this.store.update(reading.device_id, { last_ha_publish: now });
+        this.store.update(reading.device_id, {
+          last_ha_publish: now,
+          last_flow_temp_c: reading.attributes?.flow_temp_c ?? null,
+          last_return_temp_c: reading.attributes?.return_temp_c ?? null,
+        });
 
         // house.ai — force publish the exact reading for the handover
         await this.mqttClient.publish(

@@ -1,8 +1,10 @@
 import { DeviceState } from '../types';
 
-export function shouldPublishHA(state: DeviceState, valueChanged: boolean): boolean {
-  // Publish to HA on value change
-  if (valueChanged) return true;
+export function shouldPublishHA(state: DeviceState, valueChanged: boolean, attrsChanged = false): boolean {
+  // Publish to HA on main-value change, or when a tracked attribute (e.g. flow/
+  // return temperature) changed — the latter matters for control loops that need
+  // fresh temps even while the energy total sits still (low flow / cooling mode).
+  if (valueChanged || attrsChanged) return true;
 
   // Publish daily even without change
   if (!state.last_ha_publish) return true;

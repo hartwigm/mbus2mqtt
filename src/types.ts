@@ -62,6 +62,10 @@ export interface DeviceState {
   last_houseai_hourly: string | null;
   last_houseai_daily: string | null;
   read_errors: number;
+  // Last published flow/return temperatures — used to trigger an HA re-publish
+  // when they change even if the main energy value did not (cooling control).
+  last_flow_temp_c?: number | null;
+  last_return_temp_c?: number | null;
 }
 
 export type StateStore = Record<string, DeviceState>;

@@ -10,6 +10,8 @@ const DEFAULT_STATE: DeviceState = {
   last_houseai_hourly: null,
   last_houseai_daily: null,
   read_errors: 0,
+  last_flow_temp_c: null,
+  last_return_temp_c: null,
 };
 
 export class ReadingsStore {
@@ -50,6 +52,18 @@ export class ReadingsStore {
   hasValueChanged(deviceId: string, newValue: number): boolean {
     const prev = this.state[deviceId]?.last_value;
     return prev === null || prev === undefined || prev !== newValue;
+  }
+
+  // True if flow or return temperature differs from the last published value.
+  // Returns false when the reading carries no temperature attributes at all, so
+  // non-heat meters are unaffected.
+  haveTempsChanged(deviceId: string, attributes?: Record<string, number>): boolean {
+    if (!attributes) return false;
+    const flow = attributes.flow_temp_c;
+    const ret = attributes.return_temp_c;
+    if (flow === undefined && ret === undefined) return false;
+    const state = this.state[deviceId];
+    return flow !== state?.last_flow_temp_c || ret !== state?.last_return_temp_c;
   }
 
   getAll(): StateStore {
