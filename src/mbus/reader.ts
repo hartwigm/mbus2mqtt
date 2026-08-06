@@ -62,9 +62,21 @@ function round(n: number, precision = 10): number {
   return parseFloat(n.toPrecision(precision));
 }
 
+// Decimal scaling factor encoded in a libmbus unit string as a literal power of
+// ten, e.g. "Flow temperature (1e-2 °C)" → 0.01, "Volume (1e-3 m^3)" → 0.001.
+// Some meters express the VIF exponent this way instead of an SI prefix (m/my/k);
+// node-mbus returns the raw mantissa, so we must apply it ourselves. Returns null
+// when no "1e-N" token is present (caller falls back to SI-prefix handling).
+function vifDecimalFactor(unit: string): number | null {
+  const m = unit.match(/\b1e(-?\d+)\b/i);
+  return m ? Math.pow(10, parseInt(m[1], 10)) : null;
+}
+
 function volumeFactorToM3(unit: string): number | null {
   if (unit.startsWith('Volume flow')) return null;
   if (!unit.startsWith('Volume ')) return null;
+  const dec = vifDecimalFactor(unit);
+  if (dec !== null) return dec;
   if (unit.includes('my m^3')) return 1e-6;
   if (unit.includes('m m^3')) return 1e-3;
   if (unit.includes('10 m^3')) return 10;
@@ -76,10 +88,19 @@ function volumeFactorToM3(unit: string): number | null {
 
 function volumeFlowFactorToM3h(unit: string): number | null {
   if (!unit.startsWith('Volume flow')) return null;
+  const dec = vifDecimalFactor(unit);
+  if (dec !== null) return dec;
   if (unit.includes('m m^3/h')) return 1e-3;
   if (unit.includes('my m^3/h')) return 1e-6;
   if (unit.includes('m^3/h')) return 1;
   return null;
+}
+
+// Temperature decimal factor: libmbus encodes the exponent as "1e-2"/"1e-3" in
+// the unit string (same form the Temperature Difference records already use).
+// Raw mantissa 2443 with "(1e-2 °C)" → 24.43 °C. Default 1 if not present.
+function tempFactor(unit: string): number {
+  return vifDecimalFactor(unit) ?? 1;
 }
 
 function energyFactorToKwh(unit: string): number | null {
@@ -145,12 +166,11 @@ function extractAttributes(records: MbusDataRecord[], medium: string): Record<st
       if (isMax) setOnce(attrs, 'power_max_w', r.Value);
       else setOnce(attrs, 'power_w', r.Value);
     } else if (unit.startsWith('Flow temperature')) {
-      setOnce(attrs, 'flow_temp_c', r.Value);
+      setOnce(attrs, 'flow_temp_c', round(r.Value * tempFactor(unit)));
     } else if (unit.startsWith('Return temperature')) {
-      setOnce(attrs, 'return_temp_c', r.Value);
+      setOnce(attrs, 'return_temp_c', round(r.Value * tempFactor(unit)));
     } else if (unit.startsWith('Temperature Difference')) {
-      const factor = unit.includes('1e-2') ? 0.01 : unit.includes('1e-3') ? 0.001 : 1;
-      setOnce(attrs, 'temp_diff_k', round(r.Value * factor));
+      setOnce(attrs, 'temp_diff_k', round(r.Value * tempFactor(unit)));
     } else if (unit.startsWith('On time')) {
       setOnce(attrs, 'on_time_days', r.Value);
     } else if (unit === 'Error flags') {

@@ -23,7 +23,14 @@ ports:
 
 # M-Bus devices
 # medium: water | warm_water | heat | gas | electricity
-# value_factor: multiply raw value (e.g. 0.001 to convert liters → m³)
+# value_factor: multiply raw PRIMARY value (e.g. 0.001 to convert liters → m³).
+#               Note: only the main counter is scaled by value_factor; the heat
+#               detail attributes (Vorlauf/Rücklauf/Durchfluss/Volumen) are scaled
+#               from the M-Bus VIF exponent in the unit string.
+# cold_meter:   heat only — integrate cooling energy (Vorlauf<Rücklauf) into a
+#               "Kälte" kWh counter + "Kälteleistung" W (default: on for heat).
+#               Set false to disable. cold_cp / cold_density override the water
+#               constants (4.186 kJ/kgK, 1000 kg/m³), e.g. for a glycol loop.
 devices:
   # USB0 - Wasserzähler (raw value in liters, factor converts to m³)
   - secondary_address: "20135442523B0307"
@@ -68,6 +75,9 @@ devices:
     medium: "heat"
     read_interval_minutes: 2   # 2 min für Vorlauf/Rücklauf-basierte Kühlungssteuerung
     # baud_rate: 9600
+    # cold_meter: true         # Kälte-Zähler (Default an für heat); false zum Abschalten
+    # cold_cp: 4.186           # spez. Wärmekapazität kJ/(kg·K), Default Wasser
+    # cold_density: 1000       # Dichte kg/m³, Default Wasser (bei Glykol anpassen)
 
 logging:
   level: "info"

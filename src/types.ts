@@ -12,6 +12,12 @@ export interface DeviceConfig {
   value_factor?: number;
   read_interval_minutes?: number;
   baud_rate?: number;
+  // Cooling energy meter (Riemann integral over cooling power). Heat meters do
+  // not count in cooling mode (Vorlauf < Rücklauf); we integrate the cooling
+  // power from flow/return temps + flow rate ourselves. Default: on for heat.
+  cold_meter?: boolean;
+  cold_cp?: number;      // specific heat kJ/(kg·K), default 4.186 (water)
+  cold_density?: number; // density kg/m³, default 1000 (water)
 }
 
 export interface MqttConfig {
@@ -66,6 +72,10 @@ export interface DeviceState {
   // when they change even if the main energy value did not (cooling control).
   last_flow_temp_c?: number | null;
   last_return_temp_c?: number | null;
+  // Cooling energy counter (kWh), accumulated via Riemann integration of the
+  // cooling power across reads. last_cold_ts marks the previous integration step.
+  cold_kwh?: number;
+  last_cold_ts?: string | null;
 }
 
 export type StateStore = Record<string, DeviceState>;

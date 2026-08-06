@@ -28,6 +28,8 @@ const SUB_SENSORS: Record<string, SubSensor[]> = {
     { key: 'flow_temp_c',         name: 'Vorlauf',          unit: '°C',    device_class: 'temperature',      state_class: 'measurement',       icon: 'mdi:thermometer-high' },
     { key: 'return_temp_c',       name: 'Rücklauf',         unit: '°C',    device_class: 'temperature',      state_class: 'measurement',       icon: 'mdi:thermometer-low' },
     { key: 'temp_diff_k',         name: 'Spreizung',        unit: 'K',                                        state_class: 'measurement',       icon: 'mdi:thermometer', suggested_display_precision: 2 },
+    { key: 'cold_kwh',            name: 'Kälte',            unit: 'kWh',   device_class: 'energy',            state_class: 'total_increasing',  icon: 'mdi:snowflake', suggested_display_precision: 3 },
+    { key: 'cold_power_w',        name: 'Kälteleistung',    unit: 'W',     device_class: 'power',            state_class: 'measurement',       icon: 'mdi:snowflake-thermometer' },
     { key: 'on_time_days',        name: 'Betriebstage',     unit: 'd',                                        state_class: 'total_increasing',  icon: 'mdi:clock-outline' },
     { key: 'energy_previous_kwh', name: 'Energie Stichtag', unit: 'kWh',   device_class: 'energy',            state_class: 'total_increasing',  icon: 'mdi:radiator' },
     { key: 'volume_previous_m3',  name: 'Volumen Stichtag', unit: 'm³',    device_class: 'water',             state_class: 'total_increasing',  icon: 'mdi:water', suggested_display_precision: 3 },

@@ -115,8 +115,17 @@ devices:
 | `name` | Anzeigename |
 | `medium` | `water`, `warm_water`, `heat`, `gas`, `electricity` |
 | `baud_rate` | Baudrate für dieses Gerät (überschreibt Port-Standard) |
-| `value_factor` | Multiplikator für Rohwert (Default: 0.001 für Wasser) |
+| `value_factor` | Multiplikator für den **Primärwert** (Default: 0.001 für Wasser). Gilt nur für den Haupt-Zählerwert — die Wärmezähler-Detailattribute (Vorlauf/Rücklauf/Durchfluss/Volumen) werden aus dem M-Bus-VIF-Exponenten skaliert, nicht über `value_factor`. |
 | `read_interval_minutes` | Leseintervall (überschreibt globalen Wert) |
+| `cold_meter` | *(heat)* Kälte-Zähler an/aus (Default: an). Integriert die Kälteleistung (Vorlauf<Rücklauf) per Riemann-Summe zu `cold_kwh` (kWh) + `cold_power_w` (W). |
+| `cold_cp` / `cold_density` | *(heat)* spez. Wärmekapazität kJ/(kg·K) / Dichte kg/m³ für die Kälteberechnung (Default Wasser 4.186 / 1000; bei Glykol anpassen). |
+
+### Skalierung der Messwerte
+
+node-mbus liefert die rohe Mantisse; der dezimale VIF-Exponent steckt im Unit-String
+(`"Flow temperature (1e-2 °C)"`, `"Volume (1e-2 m^3)"`). `src/mbus/reader.ts` wertet ihn je Feld aus
+(`vifDecimalFactor`), sodass Temperaturen, Durchfluss und Volumen korrekt skaliert publiziert werden.
+Downstream-Consumer (Dashboards) müssen **nicht** mehr nachskalieren.
 
 ## Web-UI
 

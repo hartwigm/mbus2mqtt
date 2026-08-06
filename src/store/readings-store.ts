@@ -12,6 +12,8 @@ const DEFAULT_STATE: DeviceState = {
   read_errors: 0,
   last_flow_temp_c: null,
   last_return_temp_c: null,
+  cold_kwh: 0,
+  last_cold_ts: null,
 };
 
 export class ReadingsStore {

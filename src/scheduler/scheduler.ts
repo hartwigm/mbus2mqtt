@@ -1,7 +1,8 @@
-import { Config, DeviceConfig, ImmediateReadResult, MeterReading } from '../types';
+import { Config, DeviceConfig, DeviceState, ImmediateReadResult, MeterReading } from '../types';
 import { PortManager } from '../mbus/port-manager';
 import { MqttPublisher } from '../mqtt/client';
 import { ReadingsStore } from '../store/readings-store';
+import { accumulateCold } from '../cold/coldMeter';
 import { buildDiscovery, buildSubDiscoveries, normalizeToHAUnit } from '../mqtt/ha-discovery';
 import { haStateTopic, houseAiTopic } from '../mqtt/topics';
 import { shouldPublishHA, shouldPublishHouseAiHourly, isDailyWindow } from './strategies';
@@ -52,6 +53,34 @@ export class Scheduler {
     return (device.read_interval_minutes || this.config.read_interval_minutes) * 60 * 1000;
   }
 
+  // Integrate cooling energy (Riemann) for heat meters and inject the
+  // cold_kwh/cold_power_w attributes into the reading so they get published.
+  // Counter + last step timestamp persist in the ReadingsStore. Opt-out via
+  // device.cold_meter = false; default on for medium 'heat'.
+  private applyColdMeter(reading: MeterReading, state: DeviceState, now: string): void {
+    if (reading.medium !== 'heat') return;
+    const device = this.config.devices.find(d => d.secondary_address === reading.device_id);
+    if (device?.cold_meter === false) return;
+    const res = accumulateCold(
+      state.cold_kwh ?? 0,
+      state.last_cold_ts ?? null,
+      now,
+      {
+        flow_temp_c: reading.attributes?.flow_temp_c,
+        return_temp_c: reading.attributes?.return_temp_c,
+        flow_m3h: reading.attributes?.flow_m3h,
+      },
+      device?.cold_cp,
+      device?.cold_density,
+    );
+    reading.attributes = {
+      ...(reading.attributes || {}),
+      cold_kwh: res.cold_kwh,
+      cold_power_w: res.cold_power_w,
+    };
+    this.store.update(reading.device_id, { cold_kwh: res.cold_kwh, last_cold_ts: now });
+  }
+
   private getDevicesDue(): DeviceConfig[] {
     if (this.firstTick) {
       this.firstTick = false;
@@ -92,6 +121,9 @@ export class Scheduler {
         const state = this.store.get(reading.device_id);
         const valueChanged = this.store.hasValueChanged(reading.device_id, reading.value);
         const tempsChanged = this.store.haveTempsChanged(reading.device_id, reading.attributes);
+
+        // Cooling energy (Riemann) — adds cold_kwh/cold_power_w to reading.attributes
+        this.applyColdMeter(reading, state, now);
 
         this.store.update(reading.device_id, {
           last_value: reading.value,
@@ -197,6 +229,8 @@ export class Scheduler {
           });
           continue;
         }
+
+        this.applyColdMeter(reading, this.store.get(reading.device_id), now);
 
         this.store.update(reading.device_id, {
           last_value: reading.value,
