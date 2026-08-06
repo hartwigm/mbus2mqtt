@@ -114,5 +114,22 @@ export async function cmdList(config: Config, readFirst = false, publishMqtt = f
 
     console.log(`  ${name} ${medium} ${value} ${lastRead} ${errors}`);
   }
+
+  // Virtual cooling counters (derived per heat meter; maintained by the daemon).
+  for (const dev of config.devices) {
+    if (dev.medium !== 'heat' || dev.cold_meter === false) continue;
+    const state = allState[dev.secondary_address];
+    const name = `${dev.name} · Kälte`.slice(0, 28).padEnd(30);
+    const medium = 'kälte*'.padEnd(12);
+    const cold = state?.cold_kwh ?? 0;
+    const value = `${parseFloat(cold.toPrecision(10))} kWh`.padEnd(14);
+    const lastRead = (state?.last_cold_ts
+      ? state.last_cold_ts.slice(0, 19).replace('T', ' ')
+      : '—').padEnd(20);
+    console.log(`  ${name} ${medium} ${value} ${lastRead} —`);
+  }
+
+  const coldCount = config.devices.filter(d => d.medium === 'heat' && d.cold_meter !== false).length;
+  if (coldCount > 0) console.log(`\n  * virtuelle Kälte-Zähler (${coldCount}), aus Vor-/Rücklauf + Durchfluss berechnet`);
   console.log();
 }
