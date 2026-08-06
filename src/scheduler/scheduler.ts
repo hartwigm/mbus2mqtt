@@ -53,9 +53,9 @@ export class Scheduler {
     return (device.read_interval_minutes || this.config.read_interval_minutes) * 60 * 1000;
   }
 
-  // Cooling meter is on for heat meters unless explicitly disabled.
+  // Cooling meter is opt-in: only for heat meters with cold_meter: true.
   private coldEnabled(device?: DeviceConfig): boolean {
-    return !!device && device.medium === 'heat' && device.cold_meter !== false;
+    return !!device && device.medium === 'heat' && device.cold_meter === true;
   }
 
   // house.ai meter number for the cooling counter of a heat meter.

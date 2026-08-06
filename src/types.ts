@@ -14,7 +14,8 @@ export interface DeviceConfig {
   baud_rate?: number;
   // Cooling energy meter (Riemann integral over cooling power). Heat meters do
   // not count in cooling mode (Vorlauf < Rücklauf); we integrate the cooling
-  // power from flow/return temps + flow rate ourselves. Default: on for heat.
+  // power from flow/return temps + flow rate ourselves. Opt-in: set true to
+  // enable (only meaningful for medium 'heat').
   cold_meter?: boolean;
   cold_cp?: number;      // specific heat kJ/(kg·K), default 4.186 (water)
   cold_density?: number; // density kg/m³, default 1000 (water)

@@ -105,7 +105,11 @@ export function buildDiscovery(property: string, device: DeviceConfig): Discover
 }
 
 export function buildSubDiscoveries(property: string, device: DeviceConfig): DiscoveryPayload[] {
-  const subs = getSubSensors(device.medium);
+  // Cooling counter is opt-in — only advertise the cold_* sub-sensors when
+  // cold_meter is enabled for this device.
+  const subs = getSubSensors(device.medium).filter(
+    s => !s.key.startsWith('cold_') || device.cold_meter === true,
+  );
   if (subs.length === 0) return [];
 
   const parentUid = `mbus2mqtt_${property}_${device.secondary_address}`;

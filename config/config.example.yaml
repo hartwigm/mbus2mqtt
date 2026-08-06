@@ -27,12 +27,12 @@ ports:
 #               Note: only the main counter is scaled by value_factor; the heat
 #               detail attributes (Vorlauf/Rücklauf/Durchfluss/Volumen) are scaled
 #               from the M-Bus VIF exponent in the unit string.
-# cold_meter:   heat only — integrate cooling energy (Vorlauf<Rücklauf) into a
-#               "Kälte" kWh counter + "Kälteleistung" W (default: on for heat).
-#               Set false to disable. cold_cp / cold_density override the water
-#               constants (4.186 kJ/kgK, 1000 kg/m³), e.g. for a glycol loop.
-#               The cooling counter shows as a virtual device in the web UI and is
-#               forwarded to house.ai under `cold_meter_number` (default
+# cold_meter:   heat only, OPT-IN — set `true` to integrate cooling energy
+#               (Vorlauf<Rücklauf) into a "Kälte" kWh counter + "Kälteleistung" W.
+#               cold_cp / cold_density override the water constants
+#               (4.186 kJ/kgK, 1000 kg/m³), e.g. for a glycol loop.
+#               The cooling counter shows as a virtual device (web UI, `list`, HA)
+#               and is forwarded to house.ai under `cold_meter_number` (default
 #               `<secondary_address>_cold`).
 devices:
   # USB0 - Wasserzähler (raw value in liters, factor converts to m³)
@@ -78,9 +78,10 @@ devices:
     medium: "heat"
     read_interval_minutes: 2   # 2 min für Vorlauf/Rücklauf-basierte Kühlungssteuerung
     # baud_rate: 9600
-    # cold_meter: true         # Kälte-Zähler (Default an für heat); false zum Abschalten
+    cold_meter: true           # Kälte-Zähler aktivieren (Opt-in; nur für heat sinnvoll)
     # cold_cp: 4.186           # spez. Wärmekapazität kJ/(kg·K), Default Wasser
     # cold_density: 1000       # Dichte kg/m³, Default Wasser (bei Glykol anpassen)
+    # cold_meter_number: ...   # eigene house.ai-Nummer (Default <secondary_address>_cold)
 
 logging:
   level: "info"

@@ -349,7 +349,7 @@ export class WebServer {
     // Riemann-integrated). Not a physical M-Bus device; shown for visibility and
     // forwarded to house.ai under `${secondary_address}_cold`.
     for (const d of this.config.devices) {
-      if (d.medium !== 'heat' || d.cold_meter === false) continue;
+      if (d.medium !== 'heat' || d.cold_meter !== true) continue;
       const s = this.store.get(d.secondary_address);
       devices.push({
         secondary_address: d.cold_meter_number || `${d.secondary_address}_cold`,
