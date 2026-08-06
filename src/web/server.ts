@@ -51,6 +51,17 @@ export class WebServer {
   private auth: AuthManager;
   private job: ScanJob = { status: 'idle', started_at: '', entries: [] };
   private readout: ReadoutJob = { status: 'idle', started_at: '', trigger: 'web', results: [] };
+  // Active serial bridge: while set, the daemon has released the port and ser2net
+  // exposes it over TCP so a remote tool (e.g. NZR parametrization) can drive it.
+  private bridge: {
+    port: string;
+    tcp_port: number;
+    bind: string;
+    child: ChildProcess;
+    started_at: string;
+    ends_at: string;
+    timer: NodeJS.Timeout;
+  } | null = null;
 
   constructor(config: Config, portManager: PortManager, store: ReadingsStore, scheduler: Scheduler, mqtt: MqttPublisher) {
     this.config = config;
@@ -224,6 +235,46 @@ export class WebServer {
       return;
     }
 
+    // Serial bridge (Wartungsmodus): release the port and expose it over TCP
+    // (ser2net, RFC2217) so a remote tool can parametrize a meter over the VPN.
+    if (pathname === '/api/maintenance/serial-bridge') {
+      if (method === 'GET') {
+        this.json(res, 200, this.bridgeStatus());
+        return;
+      }
+      if (method === 'POST') {
+        if (this.bridge) {
+          this.json(res, 409, { error: 'Serial-Bridge läuft bereits', ...this.bridgeStatus() });
+          return;
+        }
+        if (this.job.status === 'running') {
+          this.json(res, 409, { error: 'Scan läuft — bitte erst abwarten' });
+          return;
+        }
+        const alias = parsed.searchParams.get('port') || this.config.ports[0]?.alias || '';
+        const minutes = clampInt(parsed.searchParams.get('minutes'), 15, 1, 60);
+        const tcpPort = clampInt(parsed.searchParams.get('tcp_port'), 3999, 1024, 65535);
+        const bind = parsed.searchParams.get('bind') || '127.0.0.1';
+        const started = await this.startSerialBridge(alias, minutes, tcpPort, bind);
+        if (!started.ok) {
+          this.json(res, started.code, { error: started.error });
+          return;
+        }
+        this.auth.logAttempt(ip, 'READOUT', `SERIAL-BRIDGE ${alias}@${bind}:${tcpPort} für ${minutes} min`);
+        this.json(res, 202, this.bridgeStatus());
+        return;
+      }
+      if (method === 'DELETE') {
+        if (!this.bridge) {
+          this.json(res, 404, { error: 'Keine aktive Serial-Bridge' });
+          return;
+        }
+        await this.stopSerialBridge('manual');
+        this.json(res, 200, { status: 'stopped' });
+        return;
+      }
+    }
+
     res.writeHead(404, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ error: 'not found' }));
   }
@@ -279,6 +330,102 @@ export class WebServer {
   private hasSystemdRun(): boolean {
     return ['/usr/bin/systemd-run', '/bin/systemd-run', '/usr/sbin/systemd-run']
       .some(p => fs.existsSync(p));
+  }
+
+  private hasSer2net(): boolean {
+    return ['/usr/sbin/ser2net', '/usr/bin/ser2net', '/sbin/ser2net', '/bin/ser2net']
+      .some(p => fs.existsSync(p));
+  }
+
+  private bridgeStatus(): Record<string, unknown> {
+    if (!this.bridge) return { active: false };
+    const remaining_s = Math.max(0, Math.round((Date.parse(this.bridge.ends_at) - Date.now()) / 1000));
+    return {
+      active: true,
+      port: this.bridge.port,
+      tcp_port: this.bridge.tcp_port,
+      bind: this.bridge.bind,
+      started_at: this.bridge.started_at,
+      ends_at: this.bridge.ends_at,
+      remaining_s,
+    };
+  }
+
+  // Pause the daemon, release the serial port and hand it to ser2net (RFC2217).
+  // Mirrors startScanJob()/resume(): the daemon must NOT hold the port while an
+  // external tool drives it. Auto-ends after `minutes` (or on ser2net exit).
+  private async startSerialBridge(
+    alias: string,
+    minutes: number,
+    tcpPort: number,
+    bind: string,
+  ): Promise<{ ok: true } | { ok: false; code: number; error: string }> {
+    const log = getLogger();
+    const portConfig = this.config.ports.find(p => p.alias === alias);
+    if (!portConfig) {
+      return { ok: false, code: 400, error: `Unbekannter Port-Alias: ${alias}` };
+    }
+    if (!this.hasSer2net()) {
+      return { ok: false, code: 500, error: 'ser2net ist auf diesem Gateway nicht installiert' };
+    }
+
+    // Release the port before ser2net grabs it.
+    this.scheduler.stop();
+    await this.portManager.disconnectAll();
+
+    const baud = portConfig.baud_rate || 2400;
+    // Old-style ser2net config: telnet + remctl enables RFC2217 so the remote
+    // client (NZR tool) sets baud/parity itself; M-Bus default is 2400 8E1.
+    const connStr = `${bind},${tcpPort}:telnet:0:${portConfig.path}:${baud} 8DATABITS EVEN 1STOPBIT remctl`;
+    log.info(`Serial-Bridge: ser2net auf ${portConfig.path} → ${bind}:${tcpPort} (${minutes} min)`);
+
+    // -n: stay in foreground (no fork) so our child handle IS ser2net and .kill()
+    // actually stops it and frees the port.
+    const child = spawn('ser2net', ['-n', '-C', connStr], { stdio: 'ignore' });
+
+    const now = Date.now();
+    const timer = setTimeout(() => {
+      this.stopSerialBridge('timeout').catch(err => log.error(`Serial-Bridge timeout stop: ${err}`));
+    }, minutes * 60 * 1000);
+
+    this.bridge = {
+      port: alias,
+      tcp_port: tcpPort,
+      bind,
+      child,
+      started_at: new Date(now).toISOString(),
+      ends_at: new Date(now + minutes * 60 * 1000).toISOString(),
+      timer,
+    };
+
+    // If ser2net dies on its own (crash, bad config, port busy), don't leave the
+    // daemon paused — clean up and resume.
+    child.on('error', err => {
+      log.error(`Serial-Bridge: ser2net konnte nicht starten: ${err}`);
+      this.stopSerialBridge('error').catch(e => log.error(`Serial-Bridge error stop: ${e}`));
+    });
+    child.on('exit', code => {
+      if (this.bridge && this.bridge.child === child) {
+        log.info(`Serial-Bridge: ser2net beendet (code ${code})`);
+        this.stopSerialBridge('exit').catch(e => log.error(`Serial-Bridge exit stop: ${e}`));
+      }
+    });
+
+    return { ok: true };
+  }
+
+  private async stopSerialBridge(reason: 'manual' | 'timeout' | 'exit' | 'error'): Promise<void> {
+    const b = this.bridge;
+    if (!b) return;
+    this.bridge = null; // clear first so the exit handler doesn't re-enter
+    clearTimeout(b.timer);
+    try {
+      b.child.kill('SIGTERM');
+    } catch {
+      // already gone
+    }
+    getLogger().info(`Serial-Bridge beendet (${reason}) — Port ${b.port} wird zurückgegeben`);
+    await this.resume();
   }
 
   private async handleLogin(req: http.IncomingMessage, res: http.ServerResponse, ip: string): Promise<void> {
@@ -560,4 +707,12 @@ function readBody(req: http.IncomingMessage, maxBytes: number): Promise<string> 
     req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
     req.on('error', reject);
   });
+}
+
+// Parse an optional integer query param, falling back to `def` and clamping to
+// [min, max] so callers can't request an absurd timeout or a privileged port.
+function clampInt(raw: string | null, def: number, min: number, max: number): number {
+  const n = raw == null ? def : parseInt(raw, 10);
+  if (!Number.isFinite(n)) return def;
+  return Math.min(max, Math.max(min, n));
 }

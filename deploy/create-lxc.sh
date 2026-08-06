@@ -158,7 +158,8 @@ pct exec "$CTID" -- sh -c '
   apk del -q tzdata
 
   # Runtime dependencies (stay installed)
-  apk add -q nodejs npm nano
+  # ser2net: serial bridge for remote meter parametrization (Wartungsmodus)
+  apk add -q nodejs npm nano ser2net
 
   # Build dependencies (removed after build)
   apk add -q --virtual .build-deps git python3 make g++ linux-headers

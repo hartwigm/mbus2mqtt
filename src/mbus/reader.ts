@@ -196,8 +196,9 @@ export async function readDevice(
 
   const defaultFactor = device.medium === 'water' || device.medium === 'warm_water' ? 0.001 : 1;
   const factor = device.value_factor ?? defaultFactor;
-  const raw = primary.value * factor;
-  const value = factor !== 1 ? parseFloat(raw.toPrecision(10)) : raw;
+  const offset = device.value_offset ?? 0;
+  const raw = primary.value * factor + offset;
+  const value = (factor !== 1 || offset !== 0) ? parseFloat(raw.toPrecision(10)) : raw;
 
   // Force canonical unit per medium: energy → kWh, water → m³.
   // Upstream value_factor is expected to scale raw into that unit.
@@ -205,7 +206,7 @@ export async function readDevice(
     : (device.medium === 'water' || device.medium === 'warm_water') ? 'm³'
     : primary.unit;
 
-  log.debug(`Read ${device.name}: ${primary.value} ${primary.unit} (factor ${factor} → ${value} ${unit})`);
+  log.debug(`Read ${device.name}: ${primary.value} ${primary.unit} (factor ${factor}${offset !== 0 ? ` offset ${offset}` : ''} → ${value} ${unit})`);
 
   const attributes = extractAttributes(records, device.medium);
 

@@ -10,6 +10,10 @@ export interface DeviceConfig {
   name: string;
   medium: 'water' | 'warm_water' | 'heat' | 'gas' | 'electricity';
   value_factor?: number;
+  // Additive correction (mechanical display − electronic M-Bus value) in the
+  // device's unit (m³ for water, kWh for heat/electricity). Applied AFTER
+  // value_factor to the main value only; attributes/raw_records stay untouched.
+  value_offset?: number;
   read_interval_minutes?: number;
   baud_rate?: number;
   // Cooling energy meter (Riemann integral over cooling power). Heat meters do

@@ -60,9 +60,9 @@ else
   echo "  npm update skipped (using bundled $(npm --version))"
 fi
 
-# Build dependencies
+# Build dependencies (ser2net: serial bridge for remote meter parametrization)
 echo "Installing build dependencies..."
-apt-get install -y git python3 make g++
+apt-get install -y git python3 make g++ ser2net
 
 # Clone and build
 echo "Cloning mbus2mqtt..."

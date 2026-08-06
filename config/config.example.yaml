@@ -27,6 +27,12 @@ ports:
 #               Note: only the main counter is scaled by value_factor; the heat
 #               detail attributes (Vorlauf/Rücklauf/Durchfluss/Volumen) are scaled
 #               from the M-Bus VIF exponent in the unit string.
+# value_offset: additive Korrektur in Geräte-Einheit (m³ bei Wasser, kWh bei Wärme).
+#               Gleicht eine Differenz zwischen mechanischer Rollenanzeige und
+#               elektronischem M-Bus-Wert aus. Wird NACH value_factor auf den
+#               Hauptwert addiert: gesendeter_wert = roh * value_factor + value_offset.
+#               Beispiel: elektronisch 123.0 m³, mechanisch 125.4 m³ → value_offset: 2.4.
+#               Nur der Hauptzähler wird korrigiert (Attribute bleiben unberührt).
 # cold_meter:   heat only, OPT-IN — set `true` to integrate cooling energy
 #               (Vorlauf<Rücklauf) into a "Kälte" kWh counter + "Kälteleistung" W.
 #               cold_cp / cold_density override the water constants
@@ -45,6 +51,7 @@ devices:
     port: "usb0"
     name: "WZ 20136194"
     medium: "water"
+    # value_offset: 2.4   # Mechanik − Elektronik (m³), auf den Wert addiert
   - secondary_address: "20136663523B0307"
     port: "usb0"
     name: "WZ 20136663"
