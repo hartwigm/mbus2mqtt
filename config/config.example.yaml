@@ -31,7 +31,9 @@ ports:
 #               Gleicht eine Differenz zwischen mechanischer Rollenanzeige und
 #               elektronischem M-Bus-Wert aus. Wird NACH value_factor auf den
 #               Hauptwert addiert: gesendeter_wert = roh * value_factor + value_offset.
-#               Beispiel: elektronisch 123.0 m³, mechanisch 125.4 m³ → value_offset: 2.4.
+#               Darf negativ sein: elektronisch > mechanisch → negativer Offset.
+#               Beispiel: elektronisch 123.0 m³, mechanisch 125.4 m³ → value_offset: 2.4
+#                         elektronisch 125.4 m³, mechanisch 123.0 m³ → value_offset: -2.4
 #               Nur der Hauptzähler wird korrigiert (Attribute bleiben unberührt).
 # cold_meter:   heat only, OPT-IN — set `true` to integrate cooling energy
 #               (Vorlauf<Rücklauf) into a "Kälte" kWh counter + "Kälteleistung" W.
