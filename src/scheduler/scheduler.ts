@@ -53,6 +53,16 @@ export class Scheduler {
     return (device.read_interval_minutes || this.config.read_interval_minutes) * 60 * 1000;
   }
 
+  // Cooling meter is on for heat meters unless explicitly disabled.
+  private coldEnabled(device?: DeviceConfig): boolean {
+    return !!device && device.medium === 'heat' && device.cold_meter !== false;
+  }
+
+  // house.ai meter number for the cooling counter of a heat meter.
+  private coldMeterNumber(device: DeviceConfig): string {
+    return device.cold_meter_number || `${device.secondary_address}_cold`;
+  }
+
   // Integrate cooling energy (Riemann) for heat meters and inject the
   // cold_kwh/cold_power_w attributes into the reading so they get published.
   // Counter + last step timestamp persist in the ReadingsStore. Opt-out via
@@ -60,7 +70,7 @@ export class Scheduler {
   private applyColdMeter(reading: MeterReading, state: DeviceState, now: string): void {
     if (reading.medium !== 'heat') return;
     const device = this.config.devices.find(d => d.secondary_address === reading.device_id);
-    if (device?.cold_meter === false) return;
+    if (!this.coldEnabled(device)) return;
     const res = accumulateCold(
       state.cold_kwh ?? 0,
       state.last_cold_ts ?? null,
@@ -157,9 +167,18 @@ export class Scheduler {
         // house.ai payload (value + timestamp only)
         const houseAiPayload = { value: reading.value, timestamp: now };
 
+        // Virtual cooling counter → own house.ai meter number (e.g. <addr>_cold)
+        const device = this.config.devices.find(d => d.secondary_address === reading.device_id);
+        const coldVal = this.coldEnabled(device) ? reading.attributes?.cold_kwh : undefined;
+        const coldTopic = (this.coldEnabled(device) && device)
+          ? houseAiTopic(this.config.property, this.coldMeterNumber(device)) : null;
+
         if (shouldPublishHouseAiHourly(state)) {
           const topic = houseAiTopic(this.config.property, reading.device_id);
           await this.mqttClient.publish(topic, houseAiPayload);
+          if (coldTopic && coldVal !== undefined) {
+            await this.mqttClient.publish(coldTopic, { value: coldVal, timestamp: now });
+          }
           this.store.update(reading.device_id, { last_houseai_hourly: now });
           log.debug(`house.ai (hourly): ${reading.name}`);
         }
@@ -167,6 +186,9 @@ export class Scheduler {
         if (isDailyWindow() && !state.last_houseai_daily?.startsWith(now.slice(0, 10))) {
           const topic = houseAiTopic(this.config.property, reading.device_id);
           await this.mqttClient.publish(topic, houseAiPayload);
+          if (coldTopic && coldVal !== undefined) {
+            await this.mqttClient.publish(coldTopic, { value: coldVal, timestamp: now });
+          }
           this.store.update(reading.device_id, { last_houseai_daily: now });
           log.info(`house.ai (daily): ${reading.name} = ${reading.value} ${reading.unit}`);
         }
@@ -265,6 +287,15 @@ export class Scheduler {
           { value: reading.value, timestamp: now },
         );
 
+        // Virtual cooling counter → own house.ai meter number
+        const coldVal = this.coldEnabled(device) ? reading.attributes?.cold_kwh : undefined;
+        if (coldVal !== undefined) {
+          await this.mqttClient.publish(
+            houseAiTopic(this.config.property, this.coldMeterNumber(device)),
+            { value: coldVal, timestamp: now },
+          );
+        }
+
         results.push({
           secondary_address: device.secondary_address,
           name: device.name,
@@ -273,6 +304,16 @@ export class Scheduler {
           unit: reading.unit,
           ok: true,
         });
+        if (coldVal !== undefined) {
+          results.push({
+            secondary_address: this.coldMeterNumber(device),
+            name: `${device.name} · Kälte`,
+            medium: 'kälte',
+            value: coldVal,
+            unit: 'kWh',
+            ok: true,
+          });
+        }
       }
 
       this.store.save();

@@ -31,6 +31,9 @@ ports:
 #               "Kälte" kWh counter + "Kälteleistung" W (default: on for heat).
 #               Set false to disable. cold_cp / cold_density override the water
 #               constants (4.186 kJ/kgK, 1000 kg/m³), e.g. for a glycol loop.
+#               The cooling counter shows as a virtual device in the web UI and is
+#               forwarded to house.ai under `cold_meter_number` (default
+#               `<secondary_address>_cold`).
 devices:
   # USB0 - Wasserzähler (raw value in liters, factor converts to m³)
   - secondary_address: "20135442523B0307"

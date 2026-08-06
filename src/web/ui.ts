@@ -153,8 +153,9 @@ async function loadDevices() {
   const r = await fetch('/api/devices');
   const data = await r.json();
   $('#prop').textContent = data.property;
-  const count = data.devices.length;
-  $('#sub').textContent = count + ' Gerät(e) konfiguriert';
+  const count = data.devices.filter(d => !d.virtual).length;
+  const virtualCount = data.devices.length - count;
+  $('#sub').textContent = count + ' Gerät(e) konfiguriert' + (virtualCount ? ' + ' + virtualCount + ' virtuell' : '');
   renderMqttStatus(data.mqtt);
   renderPorts(data.ports);
   if (data.version) $('#version').textContent = 'mbus2mqtt ' + data.version;
@@ -165,9 +166,12 @@ async function loadDevices() {
     const statusCell = d.errors > 0
       ? '<span class="err">' + d.errors + ' Fehler</span>'
       : (d.last_read ? '<span class="ok">OK</span>' : '<span class="muted">—</span>');
+    const mediumCell = d.virtual
+      ? d.medium + ' <span class="badge b-new">virtuell</span>'
+      : d.medium;
     tr.innerHTML =
       '<td>' + escapeHtml(d.name) + '<br><span class="muted">' + d.secondary_address + '</span></td>' +
-      '<td>' + d.medium + '</td>' +
+      '<td>' + mediumCell + '</td>' +
       '<td>' + d.port + '</td>' +
       '<td class="num">' + fmtValue(d.last_value, d.last_unit) + '</td>' +
       '<td>' + fmtTime(d.last_read) + '</td>' +

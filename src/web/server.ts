@@ -335,14 +335,34 @@ export class WebServer {
       return {
         secondary_address: d.secondary_address,
         name: d.name,
-        medium: d.medium,
+        medium: d.medium as string,
         port: d.port,
-        last_value: s.last_value,
-        last_unit: s.last_unit,
-        last_read: s.last_read,
+        last_value: s.last_value as number | null,
+        last_unit: s.last_unit as string,
+        last_read: s.last_read as string | null,
         errors: s.read_errors,
+        virtual: false,
       };
     });
+
+    // Virtual cooling counters — derived per heat meter (Vorlauf<Rücklauf,
+    // Riemann-integrated). Not a physical M-Bus device; shown for visibility and
+    // forwarded to house.ai under `${secondary_address}_cold`.
+    for (const d of this.config.devices) {
+      if (d.medium !== 'heat' || d.cold_meter === false) continue;
+      const s = this.store.get(d.secondary_address);
+      devices.push({
+        secondary_address: d.cold_meter_number || `${d.secondary_address}_cold`,
+        name: `${d.name} · Kälte`,
+        medium: 'kälte',
+        port: d.port,
+        last_value: s.cold_kwh ?? 0,
+        last_unit: 'kWh',
+        last_read: s.last_cold_ts ?? null,
+        errors: 0,
+        virtual: true,
+      });
+    }
     return {
       property: this.config.property,
       version: versionLabel(),

@@ -119,6 +119,15 @@ devices:
 | `read_interval_minutes` | Leseintervall (überschreibt globalen Wert) |
 | `cold_meter` | *(heat)* Kälte-Zähler an/aus (Default: an). Integriert die Kälteleistung (Vorlauf<Rücklauf) per Riemann-Summe zu `cold_kwh` (kWh) + `cold_power_w` (W). |
 | `cold_cp` / `cold_density` | *(heat)* spez. Wärmekapazität kJ/(kg·K) / Dichte kg/m³ für die Kälteberechnung (Default Wasser 4.186 / 1000; bei Glykol anpassen). |
+| `cold_meter_number` | *(heat)* house.ai-Zählernummer des Kälte-Zählers (Default `<secondary_address>_cold`). |
+
+### Kälte-Zähler (virtuell)
+
+Für jeden Wärmezähler mit `cold_meter` (Default an) entsteht ein **virtueller Kälte-Zähler**:
+- **HA**: Sub-Sensoren *Kälte* (kWh, `cold_kwh`) + *Kälteleistung* (W, `cold_power_w`).
+- **Web-UI**: eigene Zeile in „Konfigurierte Geräte" mit Badge *virtuell*.
+- **house.ai**: der `cold_kwh`-Wert wird zusätzlich unter `property/<property>/meters/<cold_meter_number>`
+  weitergeleitet (stündlich/täglich wie die anderen Zähler, sowie bei der Sofort-Lesung).
 
 ### Skalierung der Messwerte
 

@@ -18,6 +18,9 @@ export interface DeviceConfig {
   cold_meter?: boolean;
   cold_cp?: number;      // specific heat kJ/(kg·K), default 4.186 (water)
   cold_density?: number; // density kg/m³, default 1000 (water)
+  // house.ai meter number the cooling counter is forwarded under
+  // (property/<property>/meters/<nr>). Default: `${secondary_address}_cold`.
+  cold_meter_number?: string;
 }
 
 export interface MqttConfig {
