@@ -2,7 +2,7 @@ import { Config, DeviceConfig, DeviceState, ImmediateReadResult, MeterReading } 
 import { PortManager } from '../mbus/port-manager';
 import { MqttPublisher } from '../mqtt/client';
 import { ReadingsStore } from '../store/readings-store';
-import { accumulateCold } from '../cold/coldMeter';
+import { accumulateCold, round3 } from '../cold/coldMeter';
 import { buildDiscovery, buildSubDiscoveries, normalizeToHAUnit } from '../mqtt/ha-discovery';
 import { haStateTopic, houseAiTopic } from '../mqtt/topics';
 import { shouldPublishHA, shouldPublishHouseAiHourly, isDailyWindow } from './strategies';
@@ -83,9 +83,13 @@ export class Scheduler {
       device?.cold_cp,
       device?.cold_density,
     );
+    // Baseline offset (e.g. after a host migration) is added to the published/
+    // forwarded value only; the stored accumulator stays raw so integration
+    // continues cleanly and a state.json migration composes with the offset.
+    const offset = device?.cold_kwh_offset ?? 0;
     reading.attributes = {
       ...(reading.attributes || {}),
-      cold_kwh: res.cold_kwh,
+      cold_kwh: round3(res.cold_kwh + offset),
       cold_power_w: res.cold_power_w,
     };
     this.store.update(reading.device_id, { cold_kwh: res.cold_kwh, last_cold_ts: now });

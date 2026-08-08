@@ -23,6 +23,10 @@ export interface DeviceConfig {
   cold_meter?: boolean;
   cold_cp?: number;      // specific heat kJ/(kg·K), default 4.186 (water)
   cold_density?: number; // density kg/m³, default 1000 (water)
+  // Baseline kWh added to the accumulated cold_kwh on publish/display (NOT stored
+  // in state). Use to seed a starting value after a host migration, where the
+  // local accumulator (state.json) restarts at 0. Analogous to value_offset.
+  cold_kwh_offset?: number;
   // house.ai meter number the cooling counter is forwarded under
   // (property/<property>/meters/<nr>). Default: `${secondary_address}_cold`.
   cold_meter_number?: string;

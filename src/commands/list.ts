@@ -121,7 +121,7 @@ export async function cmdList(config: Config, readFirst = false, publishMqtt = f
     const state = allState[dev.secondary_address];
     const name = `${dev.name} · Kälte`.slice(0, 28).padEnd(30);
     const medium = 'kälte*'.padEnd(12);
-    const cold = state?.cold_kwh ?? 0;
+    const cold = (state?.cold_kwh ?? 0) + (dev.cold_kwh_offset ?? 0);
     const value = `${parseFloat(cold.toPrecision(10))} kWh`.padEnd(14);
     const lastRead = (state?.last_cold_ts
       ? state.last_cold_ts.slice(0, 19).replace('T', ' ')

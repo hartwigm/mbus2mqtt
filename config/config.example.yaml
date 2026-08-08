@@ -42,6 +42,10 @@ ports:
 #               The cooling counter shows as a virtual device (web UI, `list`, HA)
 #               and is forwarded to house.ai under `cold_meter_number` (default
 #               `<secondary_address>_cold`).
+# cold_kwh_offset: Baseline kWh added to the accumulated Kälte counter on
+#               publish/display (NOT stored). Seed a starting value after a host
+#               migration, where the local accumulator restarts at 0. Point as
+#               decimal separator (comma → YAML string → crash).
 devices:
   # USB0 - Wasserzähler (raw value in liters, factor converts to m³)
   - secondary_address: "20135442523B0307"
@@ -91,6 +95,7 @@ devices:
     # cold_cp: 4.186           # spez. Wärmekapazität kJ/(kg·K), Default Wasser
     # cold_density: 1000       # Dichte kg/m³, Default Wasser (bei Glykol anpassen)
     # cold_meter_number: ...   # eigene house.ai-Nummer (Default <secondary_address>_cold)
+    # cold_kwh_offset: 14.34   # Baseline-kWh auf den Kälte-Zähler (z.B. nach Host-Umzug)
 
 logging:
   level: "info"

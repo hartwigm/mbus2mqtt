@@ -75,7 +75,7 @@ export function accumulateCold(
   return { cold_kwh: round3(kwh), cold_power_w: round1(powerW) };
 }
 
-function round3(n: number): number {
+export function round3(n: number): number {
   return Math.round(n * 1000) / 1000;
 }
 function round1(n: number): number {
