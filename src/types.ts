@@ -49,6 +49,10 @@ export interface WebConfig {
 
 export interface Config {
   property: string;
+  // Optional identification of this gateway box (shown in CLI, web UI, /health
+  // and the MQTT heartbeat) — helps telling several gateways of one property apart.
+  gateway_name?: string;
+  location?: string;
   mqtt: MqttConfig;
   ports: PortConfig[];
   devices: DeviceConfig[];

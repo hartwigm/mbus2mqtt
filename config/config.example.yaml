@@ -3,6 +3,12 @@
 
 property: "m47"
 
+# Optional: Gerätename und Standort dieses Gateways. Werden in `m2q list`, der
+# Web-UI (auch auf der Login-Seite), /health und im MQTT-Heartbeat angezeigt —
+# hilfreich, wenn eine Liegenschaft mehrere Gateways hat.
+# gateway_name: "Pi Keller"
+# location: "Haus A, Heizungsraum UG"
+
 mqtt:
   broker: "mqtt://localhost:1883"
   username: "mbus2mqtt"

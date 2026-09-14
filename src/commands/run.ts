@@ -5,13 +5,16 @@ import { ReadingsStore } from '../store/readings-store';
 import { Scheduler } from '../scheduler/scheduler';
 import { WebServer } from '../web/server';
 import { getLogger } from '../util/logger';
+import { gatewayLabel } from '../config';
 
 export async function cmdRun(config: Config): Promise<void> {
   const log = getLogger();
-  log.info(`mbus2mqtt starting for property: ${config.property}`);
+  const label = gatewayLabel(config);
+  log.info(`mbus2mqtt starting for property: ${config.property}${label ? ` (${label})` : ''}`);
 
   const portManager = new PortManager(config);
   const mqttClient = new MqttPublisher(config.mqtt);
+  mqttClient.setIdentity({ gateway_name: config.gateway_name, location: config.location });
   const store = new ReadingsStore(config.state_file);
   const scheduler = new Scheduler(config, portManager, mqttClient, store);
   const webServer = config.web.enabled

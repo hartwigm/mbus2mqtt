@@ -86,6 +86,8 @@ export async function cmdList(config: Config, readFirst = false, publishMqtt = f
   const allState = store.getAll();
 
   console.log(`\n  Property: ${config.property}`);
+  if (config.gateway_name) console.log(`  Gerät:    ${config.gateway_name}`);
+  if (config.location) console.log(`  Standort: ${config.location}`);
   console.log(`  Devices:  ${config.devices.length}`);
   console.log(`  ${'─'.repeat(80)}`);
   console.log(

@@ -75,6 +75,8 @@ Konfigurationsdatei: `/etc/mbus2mqtt/config.yaml`
 
 ```yaml
 property: "M47"
+gateway_name: "Pi Keller"            # optional: Gerätename
+location: "Haus A, Heizungsraum UG"  # optional: Standort
 
 mqtt:
   broker: "mqtt://192.168.133.11:1883"

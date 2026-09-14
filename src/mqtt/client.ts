@@ -174,11 +174,20 @@ export class MqttPublisher {
     });
   }
 
+  private identity: { gateway_name?: string; location?: string } = {};
+
+  // Gateway name/location from the config, included in the heartbeat payload
+  // (unset fields are dropped by JSON serialization).
+  setIdentity(identity: { gateway_name?: string; location?: string }): void {
+    this.identity = identity;
+  }
+
   async publishHeartbeat(): Promise<void> {
     const topic = `property/${this.config.client_id}/online`;
     const ip = this.getLocalIp();
     const payload = {
       ip,
+      ...this.identity,
       timestamp: new Date().toISOString(),
     };
     await this.publish(topic, payload, true);

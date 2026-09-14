@@ -1,19 +1,23 @@
-export function loginHtml(error?: string): string {
-  const msg = error
-    ? `<div class="err">${error.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c] as string))}</div>`
-    : '';
+const esc = (s: string) => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c] as string));
+
+// `ident` = "Gerätename · Standort" — shown before login so a box can be
+// identified on-site without the password.
+export function loginHtml(error?: string, ident?: string): string {
+  const msg = error ? `<div class="err">${esc(error)}</div>` : '';
+  const identHtml = ident ? `<div class="ident">${esc(ident)}</div>` : '';
   return `<!doctype html>
 <html lang="de">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>mbus2mqtt — Login</title>
+<title>mbus2mqtt — Login${ident ? ` — ${esc(ident)}` : ''}</title>
 <style>
   :root { color-scheme: light dark; }
   body { font-family: system-ui, sans-serif; margin: 0; display: flex; align-items: center; justify-content: center; min-height: 100vh; }
   .card { padding: 2rem; border: 1px solid #ccc; border-radius: 8px; min-width: 280px; }
   @media (prefers-color-scheme: dark) { .card { border-color: #444; } }
   h1 { font-size: 1.1rem; margin: 0 0 1rem; }
+  .ident { margin: -.6rem 0 1rem; color: #888; font-size: .9rem; }
   label { display: block; font-size: .85rem; margin-bottom: .3rem; color: #666; }
   input { width: 100%; padding: .5rem; font-size: 1rem; box-sizing: border-box; border: 1px solid #aaa; border-radius: 4px; background: transparent; color: inherit; }
   button { margin-top: 1rem; width: 100%; padding: .6rem; font-size: 1rem; border: 1px solid #666; background: #f5f5f5; cursor: pointer; border-radius: 4px; }
@@ -25,6 +29,7 @@ export function loginHtml(error?: string): string {
 <body>
   <form class="card" method="POST" action="/login" autocomplete="off">
     <h1>mbus2mqtt</h1>
+    ${identHtml}
     ${msg}
     <label for="pw">Passwort</label>
     <input id="pw" name="password" type="password" autofocus required>
@@ -87,6 +92,7 @@ export const INDEX_HTML = `<!doctype html>
 </head>
 <body>
   <h1>mbus2mqtt — <span id="prop">…</span></h1>
+  <div class="sub" id="ident" hidden></div>
   <div class="sub" id="sub">Lade…</div>
   <div class="sub" id="mqtt-status"><span class="dot dot-unknown"></span>MQTT: <span id="mqtt-text">…</span></div>
 
@@ -153,6 +159,12 @@ async function loadDevices() {
   const r = await fetch('/api/devices');
   const data = await r.json();
   $('#prop').textContent = data.property;
+  const identParts = [];
+  if (data.gateway_name) identParts.push('Gerät: ' + data.gateway_name);
+  if (data.location) identParts.push('Standort: ' + data.location);
+  $('#ident').textContent = identParts.join(' · ');
+  $('#ident').hidden = identParts.length === 0;
+  document.title = ['mbus2mqtt', data.property, data.gateway_name, data.location].filter(Boolean).join(' — ');
   const count = data.devices.filter(d => !d.virtual).length;
   const virtualCount = data.devices.length - count;
   $('#sub').textContent = count + ' Gerät(e) konfiguriert' + (virtualCount ? ' + ' + virtualCount + ' virtuell' : '');

@@ -11,6 +11,7 @@ import { scanAllPorts, ScanResult } from '../mbus/scanner';
 import { getLogger } from '../util/logger';
 import { versionLabel } from '../version';
 import { INDEX_HTML, loginHtml } from './ui';
+import { gatewayLabel } from '../config';
 import { AuthManager } from './auth';
 
 type ScanState = 'idle' | 'running' | 'done' | 'error';
@@ -127,7 +128,7 @@ export class WebServer {
     // Login endpoints — no auth required
     if (method === 'GET' && pathname === '/login') {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-      res.end(loginHtml());
+      res.end(loginHtml(undefined, gatewayLabel(this.config)));
       return;
     }
 
@@ -436,7 +437,7 @@ export class WebServer {
     if (!this.auth.verifyPassword(pw)) {
       this.auth.logAttempt(ip, 'LOGIN_FAILURE');
       res.writeHead(401, { 'content-type': 'text/html; charset=utf-8' });
-      res.end(loginHtml('Falsches Passwort'));
+      res.end(loginHtml('Falsches Passwort', gatewayLabel(this.config)));
       return;
     }
 
@@ -463,6 +464,8 @@ export class WebServer {
     return {
       status,
       property: this.config.property,
+      gateway_name: this.config.gateway_name ?? null,
+      location: this.config.location ?? null,
       version: versionLabel(),
       mqtt: mqttConnected,
       broker: this.config.mqtt.broker,
@@ -512,6 +515,8 @@ export class WebServer {
     }
     return {
       property: this.config.property,
+      gateway_name: this.config.gateway_name ?? null,
+      location: this.config.location ?? null,
       version: versionLabel(),
       mqtt: { connected: this.mqtt.isConnected(), broker: this.config.mqtt.broker },
       ports: this.portsPayload(),

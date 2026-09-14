@@ -22,6 +22,18 @@ export function loadConfig(configPath?: string): Config {
   throw new Error(`No config found. Searched: ${candidates.join(', ')}`);
 }
 
+// YAML may yield numbers (e.g. `location: 47`); empty strings count as unset.
+function optionalString(v: unknown): string | undefined {
+  if (v == null) return undefined;
+  const s = String(v).trim();
+  return s || undefined;
+}
+
+// "Gerätename · Standort" (whichever is set), or '' when neither is configured.
+export function gatewayLabel(config: Pick<Config, 'gateway_name' | 'location'>): string {
+  return [config.gateway_name, config.location].filter(Boolean).join(' · ');
+}
+
 function validate(cfg: Partial<Config>, filePath: string): Config {
   if (!cfg.property) throw new Error(`config: 'property' is required`);
   if (!cfg.mqtt?.broker) throw new Error(`config: 'mqtt.broker' is required`);
@@ -41,6 +53,8 @@ function validate(cfg: Partial<Config>, filePath: string): Config {
 
   return {
     property: cfg.property,
+    gateway_name: optionalString(cfg.gateway_name),
+    location: optionalString(cfg.location),
     mqtt: {
       broker: String(cfg.mqtt!.broker),
       // YAML parses unquoted numeric values (e.g. password: 123456) as numbers;
