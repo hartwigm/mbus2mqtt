@@ -63,6 +63,8 @@ export interface Config {
   };
   state_file: string;
   web: WebConfig;
+  // File the config was loaded from — lets the web UI append new devices.
+  config_path?: string;
 }
 
 export interface MeterReading {

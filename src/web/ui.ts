@@ -70,6 +70,7 @@ export const INDEX_HTML = `<!doctype html>
   .b-found   { background: #d4edda; color: #155724; }
   .b-missing { background: #f8d7da; color: #721c24; }
   .b-new     { background: #cce5ff; color: #004085; }
+  button.add-dev { border: 1px solid currentColor; padding: .1rem .5rem; font-size: .75rem; }
   @media (prefers-color-scheme: dark) {
     .b-found   { background: #1e3a24; color: #8fd39a; }
     .b-missing { background: #3a1e22; color: #e09aa0; }
@@ -340,7 +341,10 @@ function renderReadout(job) {
   $('#scan-status').innerHTML = '<span class="status ok">Lesung abgeschlossen — ' + okCount + ' Zähler gesendet</span>';
 }
 
+let lastScan = null;
+
 function renderScan(job) {
+  lastScan = job;
   $('#scan-section').style.display = '';
   const rows = [];
   let foundCount = 0, missingCount = 0, newCount = 0;
@@ -348,12 +352,19 @@ function renderScan(job) {
     let badge = '';
     if (entry.state === 'found')   { badge = '<span class="badge b-found">✓ gefunden</span>';   foundCount++; }
     if (entry.state === 'missing') { badge = '<span class="badge b-missing">✗ nicht gefunden</span>'; missingCount++; }
-    if (entry.state === 'new')     { badge = '<span class="badge b-new">+ neu</span>';          newCount++; }
+    if (entry.state === 'new') {
+      badge = '<button class="badge b-new add-dev" title="Zähler in die Config aufnehmen" data-addr="' +
+        escapeHtml(entry.secondary_address) + '">+ neu</button>';
+      newCount++;
+    }
+    const nameCell = entry.state === 'new'
+      ? '<span class="muted">' + escapeHtml(entry.name || '') + (entry.medium ? ' (' + escapeHtml(entry.medium) + ')' : '') + '</span>'
+      : escapeHtml(entry.name || '');
     rows.push(
       '<tr>' +
       '<td>' + entry.secondary_address + '</td>' +
       '<td>' + (entry.port || '—') + '</td>' +
-      '<td>' + escapeHtml(entry.name || '') + '</td>' +
+      '<td>' + nameCell + '</td>' +
       '<td>' + badge + '</td>' +
       '</tr>'
     );
@@ -371,6 +382,47 @@ function renderScan(job) {
 $('#refresh').addEventListener('click', loadDevices);
 $('#readout').addEventListener('click', startReadout);
 $('#scan').addEventListener('click', startScan);
+
+// "+ neu" in the scan result: read the meter once (medium/unit factor), add it
+// to the config and restart the service.
+$('#scantable').addEventListener('click', async (ev) => {
+  const btn = ev.target.closest('.add-dev');
+  if (!btn || !lastScan) return;
+  const entry = lastScan.entries.find(e => e.secondary_address === btn.dataset.addr);
+  if (!entry) return;
+  const name = prompt('Zähler ' + entry.secondary_address + ' (Port ' + entry.port + ') aufnehmen.\\nName:', entry.name || '');
+  if (name === null) return;
+  document.querySelectorAll('.add-dev').forEach(b => b.disabled = true);
+  $('#scan').disabled = true;
+  $('#scan-status').innerHTML = '<span class="status"><span class="spinner"></span>Zähler wird gelesen und aufgenommen…</span>';
+  try {
+    const r = await fetch('/api/devices/add', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ secondary_address: entry.secondary_address, port: entry.port, name: name.trim() }),
+    });
+    const res = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(res.error || ('HTTP ' + r.status));
+    const d = res.device;
+    entry.state = 'found';
+    entry.name = d.name;
+    renderScan(lastScan);
+    $('#scan-status').innerHTML = '<span class="status"><span class="spinner"></span>' + escapeHtml(d.name) +
+      ' aufgenommen (' + escapeHtml(d.medium) + ', Faktor ' + d.value_factor + ') — Dienst startet neu…</span>';
+    const ok = await waitForServer(60000);
+    if (ok) {
+      $('#scan-status').innerHTML = '<span class="status ok">' + escapeHtml(d.name) + ' aufgenommen — Dienst läuft</span>';
+      await loadDevices();
+    } else {
+      $('#scan-status').innerHTML = '<span class="status err">Dienst antwortet nicht — bitte manuell prüfen</span>';
+    }
+  } catch (e) {
+    renderScan(lastScan);
+    $('#scan-status').innerHTML = '<span class="status err">Aufnahme fehlgeschlagen: ' + escapeHtml(e.message) + '</span>';
+  } finally {
+    $('#scan').disabled = false;
+  }
+});
 $('#logout').addEventListener('click', async () => {
   await fetch('/logout', { method: 'POST' });
   location.href = '/login';

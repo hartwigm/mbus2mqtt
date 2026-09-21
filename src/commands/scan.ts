@@ -37,7 +37,7 @@ const UNIT_FACTOR_MAP: Record<string, { factor: number; unit: string }> = {
   'Volume (k m^3)': { factor: 1000, unit: 'm³' },
 };
 
-function parseMediumFromAddress(secondaryAddress: string): { medium: DeviceConfig['medium']; prefix: string } {
+export function parseMediumFromAddress(secondaryAddress: string): { medium: DeviceConfig['medium']; prefix: string } {
   // Secondary address format: 8 chars ID + 4 chars Manufacturer + 2 chars Version + 2 chars Medium
   if (secondaryAddress.length >= 16) {
     const mediumByte = parseInt(secondaryAddress.substring(14, 16), 16);
@@ -49,6 +49,19 @@ function parseMediumFromAddress(secondaryAddress: string): { medium: DeviceConfi
 }
 
 const CONFIG_PATHS = ['/etc/mbus2mqtt/config.yaml', './config.yaml'];
+
+// Default device entry for a freshly scanned address (medium from the address'
+// medium byte, name like "WMZ 23000704"). probeDevices() refines it.
+export function newDeviceFromAddress(secondaryAddress: string, port: string): DeviceConfig {
+  const { medium, prefix } = parseMediumFromAddress(secondaryAddress);
+  return {
+    secondary_address: secondaryAddress,
+    port,
+    name: `${prefix} ${secondaryAddress.substring(0, 8)}`,
+    medium,
+    value_factor: 1,
+  };
+}
 
 export async function cmdScan(config: Config, extended: boolean, portFilter?: string, autoAdd?: boolean, configPathOpt?: string): Promise<void> {
   const ports = portFilter
@@ -88,16 +101,9 @@ export async function cmdScan(config: Config, extended: boolean, portFilter?: st
         if (configured) {
           console.log(`  ${id}  ✓ ${configured.name}`);
         } else {
-          const { medium, prefix } = parseMediumFromAddress(id);
-          const shortId = id.substring(0, 8);
-          console.log(`  ${id}  + neu (${medium})`);
-          newDevices.push({
-            secondary_address: id,
-            port: result.port,
-            name: `${prefix} ${shortId}`,
-            medium,
-            value_factor: 1,
-          });
+          const dev = newDeviceFromAddress(id, result.port);
+          console.log(`  ${id}  + neu (${dev.medium})`);
+          newDevices.push(dev);
         }
       }
     }
@@ -171,7 +177,13 @@ async function cmdScanExtended(config: Config, ports: typeof config.ports): Prom
   }
 }
 
-async function probeDevices(config: Config, devices: DeviceConfig[]): Promise<void> {
+// Read each device once to detect medium + unit factor (mutates `devices`).
+// `say` receives the progress text; pass a no-op to run silently (web UI).
+export async function probeDevices(
+  config: Config,
+  devices: DeviceConfig[],
+  say: (s: string) => void = s => process.stdout.write(s),
+): Promise<void> {
   // Group devices by port for efficient probing
   const byPort = new Map<string, DeviceConfig[]>();
   for (const dev of devices) {
@@ -189,7 +201,7 @@ async function probeDevices(config: Config, devices: DeviceConfig[]): Promise<vo
       await conn.connect();
       for (const dev of devs) {
         try {
-          process.stdout.write(`  🔍 ${dev.secondary_address}: Lese Zählerdaten... `);
+          say(`  🔍 ${dev.secondary_address}: Lese Zählerdaten... `);
           const data = await conn.getData(dev.secondary_address);
 
           // Detect medium from SlaveInformation
@@ -248,19 +260,19 @@ async function probeDevices(config: Config, devices: DeviceConfig[]): Promise<vo
               : (dev.medium === 'water' || dev.medium === 'warm_water') ? 'm³'
               : unitInfo?.unit ?? '';
             if (factor !== 1) {
-              console.log(`${dev.medium}, ${primary.Unit} → Faktor ${factor} (${targetUnit})`);
+              say(`${dev.medium}, ${primary.Unit} → Faktor ${factor} (${targetUnit})` + '\n');
             } else {
-              console.log(`${dev.medium}, ${primary.Unit}`);
+              say(`${dev.medium}, ${primary.Unit}` + '\n');
             }
           } else {
-            console.log(`${dev.medium}`);
+            say(`${dev.medium}` + '\n');
           }
         } catch {
-          console.log('Fehler beim Lesen — verwende Standardwerte');
+          say('Fehler beim Lesen — verwende Standardwerte' + '\n');
         }
       }
     } catch {
-      console.log(`  ⚠️  Port ${portAlias}: Verbindung fehlgeschlagen — verwende Standardwerte`);
+      say(`  ⚠️  Port ${portAlias}: Verbindung fehlgeschlagen — verwende Standardwerte` + '\n');
     } finally {
       await conn.disconnect();
     }
@@ -280,27 +292,9 @@ async function addDevicesToConfig(config: Config, newDevices: DeviceConfig[], co
   console.log('\n  Erkenne Zählertypen...\n');
   await probeDevices(config, newDevices);
 
-  const raw = fs.readFileSync(configPath, 'utf-8');
-  const cfg = yaml.load(raw) as Record<string, unknown>;
-  const devices = (cfg.devices as unknown[]) || [];
-
   console.log('');
-  for (const dev of newDevices) {
-    const entry: Record<string, unknown> = {
-      secondary_address: dev.secondary_address,
-      port: dev.port,
-      name: dev.name,
-      medium: dev.medium,
-      value_factor: dev.value_factor ?? 1,
-    };
-    devices.push(entry);
-    console.log(`  ✅ ${dev.secondary_address} → ${dev.name} (${dev.medium}, Faktor ${entry.value_factor})`);
-  }
-
-  cfg.devices = devices;
-  const updated = yaml.dump(cfg, { lineWidth: 120, noRefs: true });
   try {
-    fs.writeFileSync(configPath, updated, 'utf-8');
+    appendDevicesToConfigFile(configPath, newDevices);
   } catch (err: any) {
     if (err.code === 'EACCES') {
       console.error(`\n  ❌ Keine Schreibrechte für ${configPath}`);
@@ -309,7 +303,36 @@ async function addDevicesToConfig(config: Config, newDevices: DeviceConfig[], co
     }
     throw err;
   }
+  for (const dev of newDevices) {
+    console.log(`  ✅ ${dev.secondary_address} → ${dev.name} (${dev.medium}, Faktor ${dev.value_factor ?? 1})`);
+  }
 
   console.log(`\n  ${newDevices.length} Gerät(e) zur Config hinzugefügt: ${configPath}`);
   console.log(`  Neustart: m2q restart\n`);
+}
+
+// Append device entries to the YAML config file. Skips addresses that are
+// already configured. yaml.dump drops comments, so the previous file is kept
+// as <config>.bak first.
+export function appendDevicesToConfigFile(configPath: string, newDevices: DeviceConfig[]): void {
+  const raw = fs.readFileSync(configPath, 'utf-8');
+  const cfg = yaml.load(raw) as Record<string, unknown>;
+  const devices = (cfg.devices as Record<string, unknown>[]) || [];
+  const existing = new Set(devices.map(d => String(d.secondary_address)));
+
+  for (const dev of newDevices) {
+    if (existing.has(dev.secondary_address)) continue;
+    devices.push({
+      secondary_address: dev.secondary_address,
+      port: dev.port,
+      name: dev.name,
+      medium: dev.medium,
+      value_factor: dev.value_factor ?? 1,
+    });
+  }
+
+  cfg.devices = devices;
+  const updated = yaml.dump(cfg, { lineWidth: 120, noRefs: true });
+  fs.writeFileSync(`${configPath}.bak`, raw, 'utf-8');
+  fs.writeFileSync(configPath, updated, 'utf-8');
 }

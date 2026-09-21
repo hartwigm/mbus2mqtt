@@ -78,5 +78,6 @@ function validate(cfg: Partial<Config>, filePath: string): Config {
       password: cfg.web?.password != null ? String(cfg.web.password) : '2412',
       auth_log: cfg.web?.auth_log ?? '/var/log/mbus2mqtt-auth.log',
     },
+    config_path: filePath,
   };
 }

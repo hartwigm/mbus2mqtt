@@ -13,6 +13,7 @@ import { versionLabel } from '../version';
 import { INDEX_HTML, loginHtml } from './ui';
 import { gatewayLabel } from '../config';
 import { AuthManager } from './auth';
+import { newDeviceFromAddress, probeDevices, appendDevicesToConfigFile } from '../commands/scan';
 
 type ScanState = 'idle' | 'running' | 'done' | 'error';
 
@@ -21,6 +22,7 @@ interface ScanEntry {
   state: 'found' | 'missing' | 'new';
   port?: string;
   name?: string;
+  medium?: string; // new entries: guessed from the address' medium byte
 }
 
 interface ScanJob {
@@ -202,6 +204,13 @@ export class WebServer {
 
     if (method === 'GET' && pathname === '/api/scan') {
       this.json(res, 200, this.job);
+      return;
+    }
+
+    // Add a meter found by the scan ("+ neu") to the config, then restart so
+    // scheduler + HA discovery pick it up.
+    if (method === 'POST' && pathname === '/api/devices/add') {
+      await this.handleAddDevice(req, res, ip);
       return;
     }
 
@@ -447,6 +456,75 @@ export class WebServer {
     res.end();
   }
 
+  // Body: {"secondary_address": "...", "port": "usb0", "name": "optional"}.
+  // Pauses the daemon (like a scan), reads the meter once to detect medium +
+  // unit factor, appends it to the config file and restarts the service.
+  private async handleAddDevice(req: http.IncomingMessage, res: http.ServerResponse, ip: string): Promise<void> {
+    const log = getLogger();
+    let body: { secondary_address?: unknown; port?: unknown; name?: unknown };
+    try {
+      body = JSON.parse(await readBody(req, 4096) || '{}');
+    } catch {
+      this.json(res, 400, { error: 'Ungültiges JSON' });
+      return;
+    }
+    const addr = String(body.secondary_address ?? '').trim().toUpperCase();
+    const alias = String(body.port ?? '').trim();
+    const name = String(body.name ?? '').trim();
+
+    if (!/^[0-9A-F]{16}$/.test(addr)) {
+      this.json(res, 400, { error: `Ungültige Secondary Address: ${addr}` });
+      return;
+    }
+    if (!this.config.ports.some(p => p.alias === alias)) {
+      this.json(res, 400, { error: `Unbekannter Port-Alias: ${alias}` });
+      return;
+    }
+    if (this.config.devices.some(d => d.secondary_address.toUpperCase() === addr)) {
+      this.json(res, 409, { error: `${addr} ist bereits konfiguriert` });
+      return;
+    }
+    if (!this.config.config_path) {
+      this.json(res, 500, { error: 'Pfad der Config-Datei unbekannt' });
+      return;
+    }
+    if (this.job.status === 'running' || this.readout.status === 'running' || this.bridge) {
+      this.json(res, 409, { error: 'Scan/Lesung/Serial-Bridge aktiv — bitte erst abwarten' });
+      return;
+    }
+
+    const dev = newDeviceFromAddress(addr, alias);
+    const prevStatus = this.job.status;
+    this.job.status = 'running'; // block concurrent scans while we own the port
+    this.scheduler.stop();
+    await this.portManager.disconnectAll();
+    try {
+      await probeDevices(this.config, [dev], () => {});
+    } finally {
+      this.job.status = prevStatus;
+    }
+    if (name) dev.name = name;
+
+    try {
+      appendDevicesToConfigFile(this.config.config_path, [dev]);
+    } catch (err) {
+      log.error(`Add device ${addr}: config write failed: ${err}`);
+      await this.resume();
+      this.json(res, 500, { error: `Config konnte nicht geschrieben werden: ${err}` });
+      return;
+    }
+
+    log.info(`Web UI: device ${addr} added as "${dev.name}" (${dev.medium}, Faktor ${dev.value_factor}) — restarting`);
+    this.auth.logAttempt(ip, 'READOUT', `DEVICE ADD ${addr} "${dev.name}"`);
+    const entry = this.job.entries.find(e => e.secondary_address === addr);
+    if (entry) Object.assign(entry, { state: 'found', name: dev.name, medium: dev.medium });
+    this.json(res, 200, {
+      status: 'added',
+      device: { secondary_address: addr, port: alias, name: dev.name, medium: dev.medium, value_factor: dev.value_factor },
+    });
+    setTimeout(() => this.triggerRestart(), 200);
+  }
+
   private json(res: http.ServerResponse, status: number, body: unknown): void {
     res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify(body));
@@ -689,7 +767,8 @@ export class WebServer {
 
     for (const [addr, port] of foundByAddr) {
       if (configuredAddrs.has(addr)) continue;
-      entries.push({ secondary_address: addr, port, state: 'new' });
+      const dev = newDeviceFromAddress(addr, port);
+      entries.push({ secondary_address: addr, port, name: dev.name, medium: dev.medium, state: 'new' });
     }
 
     return entries;
