@@ -12,6 +12,7 @@ import { cmdUpdate } from './commands/update';
 import { cmdSetup } from './commands/setup';
 import { cmdTestMqtt } from './commands/test-mqtt';
 import { cmdConfigHA } from './commands/config-ha';
+import { withDaemonPaused } from './util/daemon-guard';
 
 const program = new Command();
 
@@ -31,7 +32,7 @@ program
     const configPath = program.opts().config;
     const config = loadConfig(configPath);
     initLogger(config.logging.level, config.logging.file);
-    await cmdScan(config, opts.extended || false, opts.port, opts.add || false, configPath);
+    await withDaemonPaused(() => cmdScan(config, opts.extended || false, opts.port, opts.add || false, configPath));
   });
 
 program
@@ -46,7 +47,8 @@ program
       console.error('  ❌ --mqtt erfordert --read');
       process.exit(1);
     }
-    await cmdList(config, opts.read || false, opts.mqtt || false);
+    if (opts.read) await withDaemonPaused(() => cmdList(config, true, opts.mqtt || false));
+    else await cmdList(config, false, false);
   });
 
 program
@@ -55,7 +57,7 @@ program
   .action(async (deviceId: string) => {
     const config = loadConfig(program.opts().config);
     initLogger(config.logging.level, config.logging.file);
-    await cmdRead(config, deviceId);
+    await withDaemonPaused(() => cmdRead(config, deviceId));
   });
 
 program
@@ -79,7 +81,7 @@ program
   .description('USB-Adapter erkennen und Ports konfigurieren')
   .action(async () => {
     const configPath = program.opts().config || '/opt/mbus2mqtt/config/config.yaml';
-    await cmdSetup(configPath);
+    await withDaemonPaused(() => cmdSetup(configPath));
   });
 
 program
@@ -88,7 +90,7 @@ program
   .action(async () => {
     const config = loadConfig(program.opts().config);
     initLogger(config.logging.level, config.logging.file);
-    await cmdTestMqtt(config);
+    await withDaemonPaused(() => cmdTestMqtt(config));
   });
 
 program
@@ -166,6 +168,9 @@ program
 
 program.addHelpText('after', `
 Befehle im Detail:
+
+  Hinweis: scan, read, list --read, setup und test-mqtt halten den laufenden Dienst
+  automatisch an (sonst kollidieren die M-Bus-Telegramme) und starten ihn danach neu.
 
   scan                    M-Bus-Geräte auf konfigurierten Ports suchen
     -e, --extended        Alle Baudraten testen (300–921600, bis zu 80 min/Port)
