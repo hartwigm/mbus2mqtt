@@ -23,6 +23,9 @@ export interface DeviceConfig {
   cold_meter?: boolean;
   cold_cp?: number;      // specific heat kJ/(kg·K), default 4.186 (water)
   cold_density?: number; // density kg/m³, default 1000 (water)
+  // Flow temperature ceiling °C for cooling (default 24). Above it a negative
+  // spread (return > flow) is heating-circuit noise and is not counted.
+  cold_max_flow_temp_c?: number;
   // Baseline kWh added to the accumulated cold_kwh on publish/display (NOT stored
   // in state). Use to seed a starting value after a host migration, where the
   // local accumulator (state.json) restarts at 0. Analogous to value_offset.

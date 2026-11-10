@@ -10,9 +10,18 @@
 //   ΔT  = return_temp_c − flow_temp_c  (cooling ⇒ ΔT > 0)
 // Cooling direction is detected autonomously from the sign of ΔT, so the HA
 // operating mode (Heizen/Kühlen) is not required here.
+//
+// The sign of ΔT alone is not enough: in heating operation the return can sit
+// slightly above the flow for minutes at a time (heat-pump defrost, valves
+// closing, circulation of already-warm water — seen on wls7 with flow 30.8 °C /
+// return 31.8 °C), which was integrated as "cooling" at ~250 W. Real cooling
+// water is cold, so we additionally require the flow temperature to stay at or
+// below a ceiling (cold_max_flow_temp_c, default 24 °C).
 
 export const WATER_CP_KJ_KGK = 4.186;
 export const WATER_DENSITY_KG_M3 = 1000;
+// Flow temperature above which a negative spread is never counted as cooling.
+export const COLD_MAX_FLOW_TEMP_C = 24;
 
 export interface ColdInputs {
   flow_temp_c?: number;
@@ -26,11 +35,13 @@ export interface ColdResult {
 }
 
 // Instantaneous cooling power in watts. Returns 0 unless we are actually cooling
-// (ΔT > 0) and the pump is running (flow > 0).
+// (ΔT > 0), the pump is running (flow > 0) and the flow is cold enough to be
+// cooling water at all (flow_temp_c <= maxFlowTempC).
 export function coolingPowerW(
   inp: ColdInputs,
   cp_kJ: number = WATER_CP_KJ_KGK,
   density: number = WATER_DENSITY_KG_M3,
+  maxFlowTempC: number = COLD_MAX_FLOW_TEMP_C,
 ): number {
   const { flow_temp_c, return_temp_c, flow_m3h } = inp;
   if (
@@ -41,6 +52,7 @@ export function coolingPowerW(
   ) {
     return 0;
   }
+  if (flow_temp_c > maxFlowTempC) return 0; // warm water ⇒ heating circuit, not cooling
   const dT = return_temp_c - flow_temp_c; // cooling: return warmer than flow
   if (!(dT > 0)) return 0;
   return (flow_m3h / 3600) * density * (cp_kJ * 1000) * dT;
@@ -59,8 +71,9 @@ export function accumulateCold(
   inp: ColdInputs,
   cp_kJ?: number,
   density?: number,
+  maxFlowTempC?: number,
 ): ColdResult {
-  const powerW = coolingPowerW(inp, cp_kJ, density);
+  const powerW = coolingPowerW(inp, cp_kJ, density, maxFlowTempC);
   const base = Number.isFinite(prevKwh) ? prevKwh : 0;
 
   if (!prevTs) {

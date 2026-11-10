@@ -100,6 +100,7 @@ devices:
     cold_meter: true           # Kälte-Zähler aktivieren (Opt-in; nur für heat sinnvoll)
     # cold_cp: 4.186           # spez. Wärmekapazität kJ/(kg·K), Default Wasser
     # cold_density: 1000       # Dichte kg/m³, Default Wasser (bei Glykol anpassen)
+    # cold_max_flow_temp_c: 24 # Vorlauf-Obergrenze °C: darüber keine Kältezählung (Heizbetrieb)
     # cold_meter_number: ...   # eigene house.ai-Nummer (Default <secondary_address>_cold)
     # cold_kwh_offset: 14.34   # Baseline-kWh auf den Kälte-Zähler (z.B. nach Host-Umzug)
 

@@ -121,6 +121,7 @@ devices:
 | `read_interval_minutes` | Leseintervall (überschreibt globalen Wert) |
 | `cold_meter` | *(heat)* Kälte-Zähler an/aus (Default: an). Integriert die Kälteleistung (Vorlauf<Rücklauf) per Riemann-Summe zu `cold_kwh` (kWh) + `cold_power_w` (W). |
 | `cold_cp` / `cold_density` | *(heat)* spez. Wärmekapazität kJ/(kg·K) / Dichte kg/m³ für die Kälteberechnung (Default Wasser 4.186 / 1000; bei Glykol anpassen). |
+| `cold_max_flow_temp_c` | *(heat)* Vorlauf-Obergrenze °C für die Kältezählung (Default 24). Liegt der Vorlauf darüber, wird nicht gezählt — verhindert Fehlzählung im Heizbetrieb, wenn der Rücklauf kurzzeitig wärmer ist als der Vorlauf. |
 | `cold_meter_number` | *(heat)* house.ai-Zählernummer des Kälte-Zählers (Default `<secondary_address>_cold`). |
 
 ### Kälte-Zähler (virtuell)

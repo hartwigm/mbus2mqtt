@@ -82,6 +82,7 @@ export class Scheduler {
       },
       device?.cold_cp,
       device?.cold_density,
+      device?.cold_max_flow_temp_c,
     );
     // Baseline offset (e.g. after a host migration) is added to the published/
     // forwarded value only; the stored accumulator stays raw so integration
