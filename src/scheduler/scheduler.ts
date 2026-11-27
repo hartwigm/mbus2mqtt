@@ -188,7 +188,8 @@ export class Scheduler {
           log.debug(`house.ai (hourly): ${reading.name}`);
         }
 
-        if (isDailyWindow() && !state.last_houseai_daily?.startsWith(now.slice(0, 10))) {
+        const intervalMin = device ? this.getDeviceInterval(device) / 60000 : this.config.read_interval_minutes;
+        if (isDailyWindow(intervalMin) && !state.last_houseai_daily?.startsWith(now.slice(0, 10))) {
           const topic = houseAiTopic(this.config.property, reading.device_id);
           await this.mqttClient.publish(topic, houseAiPayload);
           if (coldTopic && coldVal !== undefined) {
