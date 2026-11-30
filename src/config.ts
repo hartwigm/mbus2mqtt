@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
-import { Config } from './types';
+import { Config, LoraWanConfig } from './types';
 
 const CONFIG_PATHS = [
   '/etc/mbus2mqtt/config.yaml',
@@ -32,6 +32,31 @@ function optionalString(v: unknown): string | undefined {
 // "Gerätename · Standort" (whichever is set), or '' when neither is configured.
 export function gatewayLabel(config: Pick<Config, 'gateway_name' | 'location'>): string {
   return [config.gateway_name, config.location].filter(Boolean).join(' · ');
+}
+
+function validateLoraWan(lw: LoraWanConfig | undefined, property: string): LoraWanConfig | undefined {
+  if (!lw) return undefined;
+  if (!lw.broker) throw new Error(`config: 'lorawan.broker' is required`);
+  const devices = (lw.devices || []).map(d => {
+    const eui = String(d.dev_eui ?? '').toLowerCase();
+    if (!/^[0-9a-f]{16}$/.test(eui)) throw new Error(`config: lorawan device '${d.name}' has invalid dev_eui '${d.dev_eui}'`);
+    if (d.decoder && d.decoder !== 'zenner') throw new Error(`config: lorawan device ${eui}: unknown decoder '${d.decoder}'`);
+    return {
+      ...d,
+      dev_eui: eui,
+      name: String(d.name ?? eui),
+      medium: d.medium || 'water',
+      meter_number: optionalString(d.meter_number),
+    };
+  });
+  return {
+    broker: String(lw.broker),
+    username: lw.username != null ? String(lw.username) : '',
+    password: lw.password != null ? String(lw.password) : '',
+    client_id: lw.client_id ? String(lw.client_id) : `mbus2mqtt-${property}-lorawan`,
+    application_id: optionalString(lw.application_id),
+    devices,
+  };
 }
 
 function validate(cfg: Partial<Config>, filePath: string): Config {
@@ -65,6 +90,7 @@ function validate(cfg: Partial<Config>, filePath: string): Config {
     },
     ports: cfg.ports ?? [],
     devices: cfg.devices || [],
+    lorawan: validateLoraWan(cfg.lorawan, cfg.property),
     read_interval_minutes: cfg.read_interval_minutes || 15,
     logging: {
       level: cfg.logging?.level || 'info',

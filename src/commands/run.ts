@@ -6,6 +6,7 @@ import { Scheduler } from '../scheduler/scheduler';
 import { WebServer } from '../web/server';
 import { getLogger } from '../util/logger';
 import { gatewayLabel } from '../config';
+import { ChirpStackBridge } from '../lorawan/chirpstack';
 
 export async function cmdRun(config: Config): Promise<void> {
   const log = getLogger();
@@ -20,11 +21,15 @@ export async function cmdRun(config: Config): Promise<void> {
   const webServer = config.web.enabled
     ? new WebServer(config, portManager, store, scheduler, mqttClient)
     : null;
+  const lorawan = config.lorawan?.devices.length
+    ? new ChirpStackBridge(config, mqttClient, store)
+    : null;
 
   // Graceful shutdown
   const shutdown = async () => {
     log.info('Shutting down...');
     scheduler.stop();
+    if (lorawan) await lorawan.stop();
     if (webServer) await webServer.stop();
     await portManager.disconnectAll();
     await mqttClient.disconnect();
@@ -45,6 +50,10 @@ export async function cmdRun(config: Config): Promise<void> {
     await mqttClient.connect();
     await portManager.connectAll();
     await scheduler.publishDiscovery();
+    if (lorawan) {
+      await lorawan.publishDiscovery();
+      lorawan.start();
+    }
     scheduler.start();
 
     if (webServer) {
@@ -58,6 +67,7 @@ export async function cmdRun(config: Config): Promise<void> {
     // Re-publish discovery every 6 hours
     setInterval(() => {
       scheduler.publishDiscovery().catch(err => log.error(`Discovery error: ${err}`));
+      lorawan?.publishDiscovery().catch(err => log.error(`LoRaWAN discovery error: ${err}`));
     }, 6 * 60 * 60 * 1000);
 
   } catch (err) {

@@ -10,6 +10,7 @@ M-Bus to MQTT Gateway — liest Smartmeter (Wasser, Wärme, Gas, Strom) über M-
 - Home Assistant MQTT Auto-Discovery
 - Scheduler mit konfigurierbaren Leseintervallen pro Gerät
 - Web-UI mit Sofort-Lesung aller Zähler + HTTP-Trigger (z. B. für house.ai)
+- LoRaWAN-Zähler über ChirpStack (z. B. ZENNER/Minol Minolas), Abschnitt `lorawan:` in der Config
 - Persistenter State (überlebt Neustarts)
 - CLI-Tool `m2q` für Scan, Setup, Lesen und Daemon-Betrieb
 

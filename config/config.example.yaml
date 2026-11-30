@@ -104,6 +104,23 @@ devices:
     # cold_meter_number: ...   # eigene house.ai-Nummer (Default <secondary_address>_cold)
     # cold_kwh_offset: 14.34   # Baseline-kWh auf den Kälte-Zähler (z.B. nach Host-Umzug)
 
+# LoRaWAN-Zähler (optional) — Werte kommen per ChirpStack-MQTT-Integration
+# (Topic application/<application_id>/device/<dev_eui>/event/up) statt per M-Bus.
+# Die Zähler senden selbst (kein Abfrageintervall). Veröffentlicht wird wie bei
+# M-Bus-Zählern: HA-State + Discovery und house.ai (property/<property>/meters/<meter_number>).
+# decoder: zenner (ZENNER/Minol Minolas, Minomess; SP1-Tageswert in Litern → m³)
+# lorawan:
+#   broker: "mqtt://192.168.178.74:1883"   # Mosquitto im ChirpStack-Container
+#   username: "mbus2mqtt"                  # braucht nur Leserecht auf application/#
+#   password: "changeme"
+#   application_id: "71807449-6027-4ab3-981b-4bda485d1ac4"   # optional, sonst alle
+#   devices:
+#     - dev_eui: "04b6481958579011"
+#       name: "WZ EG3 8ZRI0170892411"
+#       medium: "water"
+#       # meter_number: "8ZRI0170892411"   # house.ai-Zählernummer (Default dev_eui)
+#       # value_offset: 0.0                # Mechanik − Elektronik (m³)
+
 logging:
   level: "info"
   file: "/var/log/mbus2mqtt.log"

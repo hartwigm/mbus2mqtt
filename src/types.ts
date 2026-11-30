@@ -35,6 +35,27 @@ export interface DeviceConfig {
   cold_meter_number?: string;
 }
 
+// A LoRaWAN meter, received as ChirpStack uplink events instead of M-Bus reads.
+export interface LoraWanDeviceConfig {
+  dev_eui: string;           // 16 hex chars, lower case
+  name: string;
+  medium: 'water' | 'warm_water';
+  decoder?: 'zenner';        // payload format, default zenner
+  value_factor?: number;     // applied to the decoded m³ value, default 1
+  value_offset?: number;     // added after value_factor (m³), default 0
+  meter_number?: string;     // house.ai meter number, default dev_eui
+}
+
+// ChirpStack MQTT integration (application/<id>/device/<eui>/event/up).
+export interface LoraWanConfig {
+  broker: string;
+  username: string;
+  password: string;
+  client_id?: string;
+  application_id?: string;   // ChirpStack application UUID; default: all (+)
+  devices: LoraWanDeviceConfig[];
+}
+
 export interface MqttConfig {
   broker: string;
   username: string;
@@ -59,6 +80,7 @@ export interface Config {
   mqtt: MqttConfig;
   ports: PortConfig[];
   devices: DeviceConfig[];
+  lorawan?: LoraWanConfig;
   read_interval_minutes: number;
   logging: {
     level: string;

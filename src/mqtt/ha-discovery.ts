@@ -75,14 +75,23 @@ export function normalizeToHAUnit(value: number, actualUnit: string, medium: str
   return { value, unit: actualUnit };
 }
 
-export function buildDiscovery(property: string, device: DeviceConfig): DiscoveryPayload {
+export interface DiscoveryDeviceInfo {
+  manufacturer?: string;
+  model?: string;
+}
+
+export function buildDiscovery(
+  property: string,
+  device: Pick<DeviceConfig, 'secondary_address' | 'name' | 'medium'>,
+  info: DiscoveryDeviceInfo = {},
+): DiscoveryPayload {
   const mc = MEDIUM_CONFIG[device.medium] || MEDIUM_CONFIG.water;
   const uniqueId = `mbus2mqtt_${property}_${device.secondary_address}`;
   const deviceBlock = {
     identifiers: [uniqueId],
     name: `${device.name} (${property})`,
-    manufacturer: 'NZR',
-    model: `M-Bus ${device.medium}`,
+    manufacturer: info.manufacturer ?? 'NZR',
+    model: info.model ?? `M-Bus ${device.medium}`,
     via_device: `mbus2mqtt_${property}`,
   };
 
