@@ -114,6 +114,7 @@ devices:
 #   username: "mbus2mqtt"                  # braucht nur Leserecht auf application/#
 #   password: "changeme"
 #   application_id: "71807449-6027-4ab3-981b-4bda485d1ac4"   # optional, sonst alle
+#   homeassistant: false                 # nur house.ai, keine HA-Entitäten (Default true)
 #   devices:
 #     - dev_eui: "04b6481958579011"
 #       name: "WZ EG3 8ZRI0170892411"

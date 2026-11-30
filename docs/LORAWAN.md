@@ -25,6 +25,7 @@ lorawan:
   username: "mbus2mqtt"                  # braucht nur Leserecht auf application/#
   password: "…"
   application_id: "<ChirpStack-Application-UUID>"   # optional, sonst alle Applications
+  homeassistant: false                   # nur house.ai; false entfernt auch zuvor angelegte HA-Entitäten
   devices:
     - dev_eui: "04b6481958579011"
       name: "WZ EG3 8ZRI0170892411"
@@ -105,7 +106,8 @@ Falls ein Zähler stumm bleibt: IR-Schnittstelle > 8 s mit hellem Licht anleucht
 oder per ZENNER-Optokopf/MinoConnect aktivieren.
 
 ### mbus2mqtt: LXC 202 auf proxmox-bt6
-- Abschnitt `lorawan:` wie oben, beide Zähler eingetragen, house.ai-Nummer = aufgedruckte Seriennummer.
+- Abschnitt `lorawan:` wie oben mit `homeassistant: false` (Werte nur nach house.ai), beide Zähler
+  eingetragen, house.ai-Nummer = aufgedruckte Seriennummer.
 - Update: `sh /opt/mbus2mqtt/deploy/update.sh`. Bleibt der Dienst danach auf „crashed“ hängen:
   `rc-service mbus2mqtt zap && rc-service mbus2mqtt start`.
 

@@ -53,6 +53,7 @@ export interface LoraWanConfig {
   password: string;
   client_id?: string;
   application_id?: string;   // ChirpStack application UUID; default: all (+)
+  homeassistant?: boolean;   // publish HA discovery + state, default true
   devices: LoraWanDeviceConfig[];
 }
 

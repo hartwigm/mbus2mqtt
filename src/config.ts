@@ -55,6 +55,7 @@ function validateLoraWan(lw: LoraWanConfig | undefined, property: string): LoraW
     password: lw.password != null ? String(lw.password) : '',
     client_id: lw.client_id ? String(lw.client_id) : `mbus2mqtt-${property}-lorawan`,
     application_id: optionalString(lw.application_id),
+    homeassistant: lw.homeassistant !== false,
     devices,
   };
 }

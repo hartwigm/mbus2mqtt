@@ -39,8 +39,20 @@ export class ChirpStackBridge {
     return this.config.lorawan?.devices ?? [];
   }
 
+  private get haEnabled(): boolean {
+    return this.config.lorawan?.homeassistant !== false;
+  }
+
   async publishDiscovery(): Promise<void> {
     for (const dev of this.devices) {
+      if (!this.haEnabled) {
+        // Remove entities a previous run may have announced (empty retained
+        // config deletes them in HA) and the retained state.
+        const disc = buildDiscovery(this.config.property, { secondary_address: dev.dev_eui, name: dev.name, medium: dev.medium });
+        await this.publisher.publish(disc.topic, '', true);
+        await this.publisher.publish(haStateTopic(this.config.property, dev.dev_eui), '', true);
+        continue;
+      }
       const disc = buildDiscovery(
         this.config.property,
         { secondary_address: dev.dev_eui, name: dev.name, medium: dev.medium },
@@ -119,7 +131,7 @@ export class ChirpStackBridge {
     const now = new Date().toISOString();
     const state = this.store.get(eui);
 
-    await this.publisher.publish(haStateTopic(this.config.property, eui), {
+    if (this.haEnabled) await this.publisher.publish(haStateTopic(this.config.property, eui), {
       value,
       unit: 'm³',
       medium: dev.medium,
@@ -132,7 +144,6 @@ export class ChirpStackBridge {
       last_value: value,
       last_unit: 'm³',
       last_read: now,
-      last_ha_publish: now,
       read_errors: 0,
     };
     if (shouldPublishHouseAiHourly(state)) {
