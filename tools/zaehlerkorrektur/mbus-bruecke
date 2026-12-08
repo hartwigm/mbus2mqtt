@@ -1,0 +1,18 @@
+#!/bin/sh
+# M-Bus-Adapter zeitweise per Netzwerk (RFC2217, Port 3001) an einen PC weiterreichen.
+# mbus-bruecke start [PC-IP] [Minuten] | stop | status
+case "$1" in
+  start)
+    ip=${2:-192.168.133.121}; min=${3:-60}
+    systemctl is-active -q mbus-bruecke && { echo "laeuft bereits"; exit 0; }
+    systemctl reset-failed mbus-bruecke 2>/dev/null
+    systemctl stop mbus2mqtt
+    systemd-run -q --unit=mbus-bruecke -p RuntimeMaxSec=$((min*60)) \
+      -p IPAddressDeny=any -p IPAddressAllow=$ip \
+      -p ExecStopPost="/usr/bin/systemctl start mbus2mqtt" \
+      /usr/sbin/ser2net -n -c /etc/ser2net-mbus.yaml || { systemctl start mbus2mqtt; exit 1; }
+    echo "Bruecke an fuer $ip, endet automatisch nach $min Minuten";;
+  stop)   systemctl stop mbus-bruecke 2>/dev/null; systemctl start mbus2mqtt;;
+  status) echo "Bruecke: $(systemctl is-active mbus-bruecke), mbus2mqtt: $(systemctl is-active mbus2mqtt)";;
+  *) echo "Aufruf: mbus-bruecke start [PC-IP] [Minuten] | stop | status"; exit 2;;
+esac

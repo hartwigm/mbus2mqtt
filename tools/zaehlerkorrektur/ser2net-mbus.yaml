@@ -1,0 +1,7 @@
+%YAML 1.1
+---
+connection: &mbus
+  accepter: telnet(rfc2217),tcp,3001
+  connector: serialdev,/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0,2400e81,local
+  options:
+    kickolduser: true

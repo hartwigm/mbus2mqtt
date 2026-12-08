@@ -207,6 +207,10 @@ mbus2mqtt/status                                # online/offline
 - Wasserzähler (Sensus, div. Hersteller, 2400 baud)
 - Wärmemengenzähler (9600 baud)
 
+## Zählerstand korrigieren
+
+Abweichungen zwischen Zählwerk und M-Bus-Modul: siehe [docs/ZAEHLERSTAND_KORREKTUR.md](docs/ZAEHLERSTAND_KORREKTUR.md).
+
 ## Entwicklung
 
 ```bash

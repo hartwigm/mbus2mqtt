@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""Zaehler per Sekundaeradresse lesen oder seine M-Bus-Primaeradresse setzen.
+
+  mbus-adresse lesen   <Seriennummer>
+  mbus-adresse setzen  <Seriennummer> <Adresse 1-250>   (vor der Arbeit mit M-Tool)
+  mbus-adresse setzen  <Seriennummer> 0                 (danach zuruecksetzen)
+
+Schreibt NIE den Zaehlerstand. Haelt mbus2mqtt waehrenddessen an.
+"""
+import os, select, subprocess, sys, termios, time
+
+PORT = os.environ.get("MBUS_PORT", "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0")
+
+
+def short(c, a):
+    return bytes([0x10, c, a, (c + a) & 255, 0x16])
+
+
+def long_(payload):
+    n = len(payload)
+    return bytes([0x68, n, n, 0x68]) + payload + bytes([sum(payload) & 255, 0x16])
+
+
+def xfer(fd, frame, wait=2.5):
+    termios.tcflush(fd, termios.TCIFLUSH)
+    os.write(fd, frame)
+    buf, end = b"", time.time() + wait
+    while time.time() < end:
+        if select.select([fd], [], [], 0.1)[0]:
+            buf += os.read(fd, 512)
+    return buf
+
+
+def parse(r):
+    i = r.find(b"\x68")
+    if i < 0 or len(r) - i < 30:
+        return None
+    f = r[i:]
+    value = None
+    j = f.find(b"\x04\x13", 19)
+    if j >= 0:
+        value = int.from_bytes(f[j + 2:j + 6], "little") / 1000
+    return {"adresse": f[5], "id": f[7:11][::-1].hex(), "stand": value}
+
+
+def select_meter(fd, serial):
+    ident = bytes.fromhex(serial)[::-1]
+    xfer(fd, long_(bytes([0x53, 0xFD, 0x52]) + ident + b"\xff\xff\xff\xff"))
+    info = parse(xfer(fd, short(0x7B, 0xFD), 4))
+    if not info or info["id"] != serial:
+        sys.exit(f"Zaehler {serial} antwortet nicht - nichts geaendert")
+    return info
+
+
+def main():
+    args = sys.argv[1:]
+    if len(args) < 2 or args[0] not in ("lesen", "setzen") or len(args[1]) != 8 or not args[1].isdigit() \
+            or (args[0] == "setzen" and (len(args) != 3 or not args[2].isdigit() or int(args[2]) > 250)):
+        sys.exit(__doc__)
+    active = lambda unit: subprocess.run(["systemctl", "is-active", "-q", unit]).returncode == 0
+    if active("mbus-bruecke"):
+        sys.exit("Bruecke laeuft - erst 'mbus-bruecke stop'")
+    was_running = active("mbus2mqtt")
+    subprocess.run(["systemctl", "stop", "mbus2mqtt"], check=True)
+    fd = None
+    try:
+        fd = os.open(PORT, os.O_RDWR | os.O_NOCTTY)
+        attr = termios.tcgetattr(fd)
+        attr[0] = attr[1] = attr[3] = 0
+        attr[2] = termios.CS8 | termios.PARENB | termios.CREAD | termios.CLOCAL
+        attr[4] = attr[5] = termios.B2400
+        termios.tcsetattr(fd, termios.TCSANOW, attr)
+        time.sleep(0.5)
+        serial = args[1]
+        if args[0] == "setzen":
+            new = int(args[2])
+            if new:
+                other = xfer(fd, short(0x7B, new), 3)
+                owner = parse(other)
+                if other and not (owner and owner["id"] == serial):
+                    sys.exit(f"Adresse {new} ist belegt - nichts geaendert")
+            old = select_meter(fd, serial)["adresse"]
+            if xfer(fd, long_(bytes([0x53, 0xFD, 0x51, 0x01, 0x7A, new]))) != b"\xe5":
+                sys.exit("Keine Bestaetigung beim Setzen - mit 'lesen' pruefen")
+            xfer(fd, short(0x40, 0xFD), 1)
+            print(f"{serial}: Adresse {old} -> {new}")
+        info = select_meter(fd, serial)
+        print(f"{serial}: Adresse {info['adresse']}, Stand {info['stand']} m3")
+        xfer(fd, short(0x40, 0xFD), 1)
+    finally:
+        if fd is not None:
+            os.close(fd)
+        if was_running:
+            subprocess.run(["systemctl", "start", "mbus2mqtt"])
+
+
+main()
